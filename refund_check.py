@@ -143,6 +143,7 @@ def run_check(payload, evidence, get=live.fetch, dry=live.dry_example, quote_cap
         require(provider == 'tidepool-testnet', 'Подписанные котировки поддерживаются только для tidepool-testnet.')
         status = None
         if source == 'example':
+            require(not payload.get('makePromise'), 'Обещание по пробной котировке не создаётся: у неё нет заказа.')
             quote = dry(load(evidence / 'tidepool', 'quote'))
         elif source == 'address':
             status = live.status_for(payload.get('depositAddress'), get)
@@ -152,6 +153,8 @@ def run_check(payload, evidence, get=live.fetch, dry=live.dry_example, quote_cap
         else:
             raise ValueError('Выберите источник котировки.')
         report = live.preflight(quote, signed, rules, status=status)
+        if payload.get('makePromise'):
+            report['promise'] = promised.make_promise(report, quote, PROVIDERS)
         if quote_capture is not None:
             quote_capture.append(quote)
         return report
@@ -161,7 +164,7 @@ def run_check(payload, evidence, get=live.fetch, dry=live.dry_example, quote_cap
             read_object(receipt)
         promise = payload.get('promise')
         if promise is not None:
-            read_object(promise)
+            promised.validate_promise(promise)
         return live.inspect_order(payload.get('depositAddress'), signed, rules, receipt, get=get, promise=promise)
     raise ValueError('Неизвестный режим.')
 
@@ -173,19 +176,21 @@ def saved_request(bundle):
     return get
 
 
-def status_text(report):
+def status_text(report, lang='ru'):
     provider = report.get('provider')
     label = load_providers(PROVIDERS)[provider]['label']['ru'] if provider else 'Tidepool Testnet'
     lines = [f"{label} · {report['stage']} · {report['decision'].upper()}"]
     if 'refundPrivacy' in report:
         privacy = report['refundPrivacy']
         verdicts = {'yes':'ДА','no':'НЕТ','unknown':'НЕ УСТАНОВЛЕНО','risk':'РИСК'}
+        if lang == 'en':
+            verdicts = {'yes':'YES','no':'NO','unknown':'UNKNOWN','risk':'RISK'}
         lines.extend([f"Приватный возврат: {verdicts[privacy['canPromisePrivateRefund']]} ({privacy['code']})",
-                      privacy['userMessage']['ru']])
+                      privacy['userMessage'][lang]])
     for check in report['checks'].values():
         lines.append(f"{check['state'].upper():7} {check['test']} — {check['message']}")
     if 'outcomeMessage' in report:
-        lines.append(report['outcomeMessage']['ru'])
+        lines.append(report['outcomeMessage'][lang])
     if report.get('notice'):
         lines.append(report['notice'])
     return '\n'.join(lines)
@@ -283,6 +288,7 @@ def main():
     parser.add_argument('--case', choices=('maya','tidepool'), help='Выбрать один записанный пример в verify')
     parser.add_argument('--promise-out', type=Path)
     parser.add_argument('--promise', type=Path)
+    parser.add_argument('--lang', choices=('ru','en'), default='ru')
     args = parser.parse_args()
     try:
         if args.command != 'audit':
@@ -354,7 +360,7 @@ def main():
                 with args.save.open('x', encoding='utf8') as out:
                     json.dump({'schema':'refundcheck/tidepool-audit/v1','depositAddress':address,
                                'observations':observations}, out, ensure_ascii=False, indent=2)
-        print(json.dumps(report,ensure_ascii=False,indent=2) if args.json else status_text(report))
+        print(json.dumps(report,ensure_ascii=False,indent=2) if args.json else status_text(report, args.lang))
         return report['exitCode']
     except (ValueError, KeyError, TypeError, RuntimeError, OSError, subprocess.SubprocessError) as err:
         print("Проверка не пройдена:",err,file=sys.stderr)

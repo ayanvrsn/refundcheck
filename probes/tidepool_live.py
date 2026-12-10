@@ -188,6 +188,59 @@ def wallet_check(receipt, address, txid, vout, expected, observer, order, deposi
                'Локальная запись не подтверждает txid, выход, сумму и блок этого возврата.')
 
 
+def _observer_count(transaction, field):
+    try:
+        return int(transaction.get(field) or 0)
+    except (ValueError, TypeError, OverflowError):
+        return 0
+
+
+def _public_refund_addresses(address):
+    targets = [address]
+    info = zcash_addr.classify(address)
+    if not info['valid'] or info['network'] != 'test' or not info['hasTransparent']:
+        return targets
+    if info['kind'] == 'tex':
+        _, hash160, _ = zcash_addr._bech32_decode(address)
+        targets.append(zcash_addr.encode_transparent('p2pkh', hash160, 'test'))
+    elif info['kind'] == 'unified':
+        hrp, payload, _ = zcash_addr._bech32_decode(address)
+        items = zcash_addr._decode_unified(hrp, payload)
+        for code, kind in ((0, 'p2pkh'), (1, 'p2sh')):
+            if code in items:
+                targets.append(zcash_addr.encode_transparent(kind, items[code], 'test'))
+    return targets
+
+
+def _inspect_nontransparent_refund(report, chain, txid, address):
+    checks = report['checks']
+    confirmations = _observer_count(chain, 'confirmations')
+    confirmed = (chain.get('txid') == txid and chain.get('isCanonical') is True
+                 and chain.get('status') == 'confirmed' and confirmations >= 1)
+    message = 'Подтверждение возвратной транзакции в сети Zcash не установлено.'
+    if confirmed:
+        report.update(refundTxid=txid, confirmations=confirmations, chainSource=SCAN + txid)
+        message = 'В подтверждённой транзакции защищённый возврат не установлен.'
+        outputs = chain.get('outputs')
+        targets = _public_refund_addresses(address)
+        transparent_absent = isinstance(outputs, list) and all(
+            isinstance(output, dict) and output.get('address') not in targets for output in outputs
+        )
+        has_shielded_outputs = (_observer_count(chain, 'saplingOutputCount') > 0
+                                or _observer_count(chain, 'orchardActions') > 0)
+        if transparent_absent and has_shielded_outputs:
+            report['actualPool'] = 'shielded-candidate'
+            message = 'Возврат отправлен в защищённую часть транзакции. Получателя подтверждает только кошелёк.'
+            if checks['promise']['code'] != 'PROMISE_QUOTE_MISMATCH':
+                checks['promise'] = {
+                    **row('Обещание до депозита сдержано', 'unknown', message),
+                    'code': 'PROMISE_SHIELDED_UNVERIFIED',
+                }
+
+    checks['shielded'] = row(checks['shielded']['test'], 'unknown', message)
+    checks['received'] = row(checks['received']['test'], 'unknown', message)
+
+
 def inspect_order(address, verify, requirements, receipt=None, get=fetch, promise=None):
     status = status_for(address, get)
     quote = status['quoteResponse']
@@ -230,7 +283,9 @@ def inspect_order(address, verify, requirements, receipt=None, get=fetch, promis
     require(credited == int(details['depositedAmount']), 'Внесённая сумма не совпала с данными сети.')
     chain = get(SCAN + txid)
     to = quote['quoteRequest']['refundTo']
-    require(transparent(to), 'Проверка фактического выхода поддерживает прозрачный маршрут Tidepool.')
+    if not transparent(to):
+        _inspect_nontransparent_refund(report, chain, txid, to)
+        return evaluate(report, requirements)
     vout = confirmed_output(chain, txid, to, amount)
     report['checks']['shielded'] = row('Защищённое получение','fail','Возврат найден в открытом выходе Zcash. Адрес и сумма публичны.')
     report['checks']['received'] = wallet_check(receipt, to, txid, vout, amount, chain, report['order'], deposits)

@@ -160,3 +160,72 @@ class PromiseTests(unittest.TestCase):
             with self.subTest(receipt=receipt is not None):
                 report = self.audit(receipt)
                 self.assertEqual(report['outcomeMessage']['ru'], f'Вернулись 0,004 TAZ. {wallet_message} {public}')
+
+
+class SyntheticShieldedAuditTests(unittest.TestCase):
+    def setUp(self):
+        import json
+        import os
+        from refund_check import saved_request
+        from probes import tidepool_live as live
+
+        os.environ["REFUNDCHECK_OFFLINE"] = "1"
+        self.live = live
+        # synthetic: replacements alter only the in-memory quote and chain response.
+        # The verifier is a stub because the altered response has no genuine signature.
+        bundle = json.loads((ROOT / "examples/tidepool-audit.json").read_bytes())
+        self.address = bundle["depositAddress"]
+        self.get = saved_request(bundle)
+        self.status = live.status_for(self.address, self.get)
+        self.quote = self.status["quoteResponse"]
+        self.txid = live.refund_hash(self.status)
+        self.chain = self.get(live.SCAN + self.txid)
+        self.chain["outputs"] = []
+        self.fixtures = json.loads((ROOT / "examples/fixtures/addresses.json").read_bytes())["addresses"]
+        self.quote["quoteRequest"]["refundTo"] = self.fixtures["sapling-test"]
+
+    def audit(self, promise_data=None):
+        return self.live.inspect_order(
+            self.address, lambda _: None, ("shielded", "received", "promise"),
+            get=self.get, promise=promise_data,
+        )
+
+    def test_confirmed_shielded_candidate_needs_wallet(self):
+        for name, field in (("sapling-test", "saplingOutputCount"), ("ua-test-o", "orchardActions")):
+            with self.subTest(field=field):
+                self.quote["quoteRequest"]["refundTo"] = self.fixtures[name]
+                self.chain[field] = 1
+                result = self.audit()
+                self.chain[field] = 0
+                self.assertEqual(result["actualPool"], "shielded-candidate")
+                self.assertEqual(result["refundTxid"], self.txid)
+                self.assertEqual(result["exitCode"], 2)
+                self.assertFalse(result["confirmedRefund"])
+                self.assertNotIn("outcomeMessage", result)
+                self.assertEqual(result["checks"]["shielded"]["state"], "unknown")
+                self.assertEqual(result["checks"]["received"]["state"], "unknown")
+                self.assertEqual(result["checks"]["promise"]["code"], "PROMISE_SHIELDED_UNVERIFIED")
+
+    def test_orphaned_transaction_is_not_candidate(self):
+        self.chain.update(isCanonical=False, saplingOutputCount=1)
+        result = self.audit()
+        self.assertNotIn("actualPool", result)
+        self.assertFalse(result["confirmedRefund"])
+        self.assertEqual(result["exitCode"], 2)
+
+    def test_public_output_for_unified_receiver_is_not_candidate(self):
+        self.quote["quoteRequest"]["refundTo"] = self.fixtures["ua-test-t-s-o"]
+        self.chain.update(saplingOutputCount=1, outputs=[{"address": self.fixtures["t-test-p2pkh"]}])
+        self.assertNotIn("actualPool", self.audit())
+
+    def test_candidate_does_not_override_wrong_promise(self):
+        from probes.promise import make_promise
+
+        preflight = self.live.preflight(self.quote, lambda _: None, status=self.status)
+        promise_data = make_promise(preflight, self.quote, self.live.PROVIDERS_PATH)
+        promise_data["quoteSha256"] = "0" * 64
+        self.chain["saplingOutputCount"] = 1
+        result = self.audit(promise_data)
+        self.assertEqual(result["actualPool"], "shielded-candidate")
+        self.assertEqual(result["checks"]["promise"]["code"], "PROMISE_QUOTE_MISMATCH")
+        self.assertEqual(result["exitCode"], 1)

@@ -85,6 +85,16 @@
 Открытые вопросы: нет.
 Коммит: 449aec9
 
+## День 9 — 2026-12-10
+Сделано: P2 и финальная проверка
+Команды:
+- `REFUNDCHECK_OFFLINE=1 python3 -B -m unittest discover -s probes -q` → exit 0, 119 тестов.
+- Тот же набор в Docker с `--network none` → exit 0, 119 тестов на Python 3.9.25 и 3.12.16.
+- `outputs/earlypay/scripts/node-run work/refund-v11/ui.cjs` → exit 0, 4 пресета, скачивание, 375 px, нет ошибок JS.
+Отклонения: см. раздел «Отклонения».
+Открытые вопросы: нет.
+Коммит: 72bd673
+
 ## Отклонения
 
 - День 1, §7.7.12 и §22.3. [ZIP-316](https://zips.z.cash/zip-0316#metadata-items) требует отклонять адреса Revision 0 с MUST-understand metadata. ТЗ считает их валидными и ведёт к `UNSUPPORTED_UA_METADATA` по правилу §9.3.7. Нормативное отклонение ведёт к правилу §9.3.1 `UNSUPPORTED_ADDRESS`. После разрешения Аяна реализован нормативный вариант. Gate дня 1 пройден.

@@ -112,6 +112,7 @@ dd { margin: 0; text-align: right; font-variant-numeric: tabular-nums; }
       <label id="address-label" hidden>Депозитный адрес заказа<input id="order-address" placeholder="tm… или t2…" autocomplete="off" spellcheck="false"></label>
       <label id="quote-label" hidden>Подписанный ответ Tidepool<input id="quote-file" type="file" accept=".json,application/json"></label>
       <label id="receipt-label" hidden>Квитанция кошелька · необязательно<input id="receipt-file" type="file" accept=".json,application/json"><small class="help">JSON gettransaction или локальная квитанция RefundCheck. Файл обрабатывается на вашем компьютере.</small></label>
+      <label class="check" id="make-promise-label" hidden><input id="make-promise" type="checkbox"> Сформировать обещание</label>
       <fieldset><legend>Требования интеграции</legend>
         <label class="check"><input type="checkbox" value="shielded" checked> Возврат должен прийти в защищённый пул</label>
         <label class="check"><input type="checkbox" value="provider-private"> Условия скрыты в публичном ответе провайдера</label>
@@ -284,6 +285,7 @@ choosePage(location.hash === '#examples');
 function syncFields() {
   const after = stage.value === 'refund';
   const parameters = !after && source.value === 'parameters';
+  control('make-promise-label').hidden = after || !['address','file'].includes(source.value);
   control('source-label').hidden = control('provider-label').hidden = after;
   control('provider-hint').hidden = after || parameters;
   control('refund-to-label').hidden = !parameters;
@@ -374,6 +376,19 @@ function paintReport(report) {
     (report.dry ? 'Пробная котировка' : 'Заказ') + ' · подпись котировки проверена';
   add(resultBox, 'p', meta, 'meta');
   if(report.notice) add(resultBox,'p',report.notice,'help');
+  if (report.promise) {
+    const download = add(resultBox, 'button', 'Скачать promise.json');
+    download.type = 'button';
+    download.onclick = () => {
+      const blob = new Blob([JSON.stringify(report.promise, null, 2) + '\n'], {type:'application/json'});
+      const url = URL.createObjectURL(blob);
+      const link = document.createElement('a');
+      link.href = url;
+      link.download = 'promise.json';
+      link.click();
+      setTimeout(() => URL.revokeObjectURL(url), 1000);
+    };
+  }
   const list=add(resultBox,'dl',undefined,'result-meta');
   field(list,'Заказ',report.order);
   if(report.providerStatus) field(list,'Статус Tidepool',report.providerStatus);
@@ -389,7 +404,7 @@ function paintReport(report) {
   }
 }
 async function formRequest() {
-  const rules = Array.from(document.querySelectorAll('.check input:checked')).map(input => input.value)
+  const rules = Array.from(document.querySelectorAll('fieldset .check input:checked')).map(input => input.value)
     .filter(key => key !== 'received' || stage.value === 'refund');
   const data = {
     stage: stage.value,
@@ -399,6 +414,7 @@ async function formRequest() {
   };
   if (data.stage === 'preflight') {
     data.provider = provider.value;
+    if (!control('make-promise-label').hidden && control('make-promise').checked) data.makePromise = true;
     if (data.source === 'parameters') data.refundTo = control('refund-to').value;
     if (data.source === 'file') data.quote = await fileJSON('quote-file');
   }

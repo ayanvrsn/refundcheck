@@ -68,6 +68,10 @@ def write_promise(promise, path):
 def load_promise(path):
     with open(path, encoding='utf-8') as source:
         promise = json.load(source)
+    return validate_promise(promise)
+
+
+def validate_promise(promise):
     if not isinstance(promise, dict) or promise.get('schema') != SCHEMA or not PROMISE_KEYS <= promise.keys():
         raise ValueError('Неизвестный или неполный формат обещания.')
     return promise
