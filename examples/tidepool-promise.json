@@ -1,0 +1,67 @@
+{
+  "schema": "refundcheck/promise/v1",
+  "toolVersion": "1.1.0",
+  "createdAt": "2026-12-10T11:42:33+00:00",
+  "binding": "signed-quote",
+  "provider": "tidepool-testnet",
+  "orderId": "70033178-1b04-4141-aac2-525affd7d724",
+  "depositAddress": "tmDJcnTm2yF3nmMVSADcvKzeGFpjY952B7A",
+  "refundTo": "tmCUcKPic7uE55G5mdFvnBR4bcMdNX1xk5x",
+  "quoteSha256": "acb2f82757d51624224b9c38738f242c167952cc0f30bcf39e3c736eaf95f052",
+  "signatureVerified": true,
+  "quoteExpiredAtCreation": true,
+  "providerStatusAtCreation": null,
+  "providersSha256": "faf0c6ce9cb19cf3db0ee05c5752fee61f9b541c7a6e5a98126af98c903a0752",
+  "refundPrivacy": {
+    "schema": "refundcheck/refund-privacy/v1",
+    "canPromisePrivateRefund": "no",
+    "code": "TRANSPARENT_ADDRESS",
+    "provider": {
+      "id": "tidepool-testnet",
+      "label": "Tidepool Testnet",
+      "network": "test"
+    },
+    "refundTo": "tmCUcKPic7uE55G5mdFvnBR4bcMdNX1xk5x",
+    "address": {
+      "input": "tmCUcKPic7uE55G5mdFvnBR4bcMdNX1xk5x",
+      "valid": true,
+      "error": null,
+      "kind": "transparent",
+      "network": "test",
+      "alsoValidOn": [
+        "regtest"
+      ],
+      "receivers": [
+        {
+          "type": "p2pkh",
+          "typecode": 0
+        }
+      ],
+      "hasTransparent": true,
+      "hasShielded": false,
+      "shieldedTypes": [],
+      "hasUnknownReceivers": false,
+      "metadataTypecodes": [],
+      "mustUnderstandTypecodes": []
+    },
+    "basis": [
+      {
+        "pool": "transparent",
+        "level": "verified-own-run",
+        "evidence": [
+          "evidence/tidepool/observer-refund.json",
+          "evidence/tidepool/wallet-receipt.json"
+        ]
+      }
+    ],
+    "userMessage": {
+      "ru": "В этом заказе Tidepool Testnet указан прозрачный адрес возврата. Если произойдёт возврат, адрес и сумма выхода будут видны в блокчейне.",
+      "en": "This Tidepool Testnet order uses a transparent refund address. If a refund happens, the output address and amount will be visible on-chain."
+    },
+    "developerHint": {
+      "ru": "Не показывайте обещание приватного возврата. Предупредите пользователя или остановите операцию, если он выбрал приватный возврат.",
+      "en": "Do not show a private-refund promise. Warn the user, or stop if they chose a private refund."
+    },
+    "finalAnswerAfterRefund": false
+  }
+}

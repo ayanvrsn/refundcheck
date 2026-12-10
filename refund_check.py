@@ -13,6 +13,7 @@ from urllib.parse import urlsplit
 
 from probes import maya_gate, tidepool_gate, tidepool_live as live
 from probes.refund_privacy import load_providers
+from probes import promise as promised
 
 TOOL_VERSION = "1.1.0"
 ROOT = Path(__file__).resolve().parent
@@ -134,7 +135,10 @@ def run_check(payload, evidence, get=live.fetch, dry=live.dry_example, quote_cap
         receipt = payload.get('receipt')
         if receipt is not None:
             read_object(receipt)
-        return live.inspect_order(payload.get('depositAddress'), signed, rules, receipt, get=get)
+        promise = payload.get('promise')
+        if promise is not None:
+            read_object(promise)
+        return live.inspect_order(payload.get('depositAddress'), signed, rules, receipt, get=get, promise=promise)
     raise ValueError('Неизвестный режим.')
 
 
@@ -156,6 +160,8 @@ def status_text(report):
                       privacy['userMessage']['ru']])
     for check in report['checks'].values():
         lines.append(f"{check['state'].upper():7} {check['test']} — {check['message']}")
+    if 'outcomeMessage' in report:
+        lines.append(report['outcomeMessage']['ru'])
     if report.get('notice'):
         lines.append(report['notice'])
     return '\n'.join(lines)
@@ -247,12 +253,14 @@ def main():
     parser.add_argument('--require', dest='rules', action='append', choices=live.RULES, default=[])
     parser.add_argument('--save', type=Path, help='Записать новый файл ответов провайдера и узла для audit --replay')
     parser.add_argument('--case', choices=('maya','tidepool'), help='Выбрать один записанный пример в verify')
+    parser.add_argument('--promise-out', type=Path)
+    parser.add_argument('--promise', type=Path)
     args = parser.parse_args()
     try:
         if args.command != 'audit':
             require('promise' not in args.rules, '--require promise применяется к audit.')
         if args.command in ('verify', 'serve'):
-            require(not any((args.quote, args.deposit_address, args.dry_example, args.replay, args.wallet, args.save, args.refund_to, args.provider)),
+            require(not any((args.quote, args.deposit_address, args.dry_example, args.replay, args.wallet, args.save, args.refund_to, args.provider, args.promise_out, args.promise)),
                     'Для проверки своего заказа выберите preflight или audit.')
         if args.command == 'serve':
             require(not (args.rules or args.case), 'Политика задаётся в форме на экране проверки.')
@@ -284,13 +292,24 @@ def main():
             return value
         receipt = read_object(json.loads(args.wallet.read_bytes())) if args.wallet else None
         if args.command == 'preflight':
+            require(not args.promise, '--promise применяется к audit.')
+            require(not (args.dry_example and args.promise_out),
+                    'Обещание по пробной котировке не создаётся: у неё нет заказа.')
+            captured = []
             require(not(args.save or args.replay or args.wallet), '--save, --replay и --wallet применяются к audit.')
             src = 'parameters' if args.refund_to is not None else 'file' if args.quote else 'address' if args.deposit_address else 'example' if args.dry_example else None
             report = run_check({'stage':'preflight','requirements':args.rules,'source':src,'depositAddress':args.deposit_address,
                                 'provider':args.provider,'refundTo':args.refund_to,
-                                'quote':json.loads(args.quote.read_bytes()) if args.quote else None}, args.evidence)
+                                'quote':json.loads(args.quote.read_bytes()) if args.quote else None},
+                               args.evidence, quote_capture=captured)
+            if args.promise_out:
+                record = promised.make_promise(report, captured[0] if captured else None, PROVIDERS)
+                try:
+                    promised.write_promise(record, args.promise_out)
+                except FileExistsError:
+                    raise ValueError(f'Файл обещания уже существует: {args.promise_out}') from None
         else:
-            require(not(args.quote or args.dry_example or args.refund_to is not None or args.provider), 'audit принимает --deposit-address или --replay.')
+            require(not(args.quote or args.dry_example or args.refund_to is not None or args.provider or args.promise_out), 'audit принимает --deposit-address или --replay.')
             address = args.deposit_address
             get = record_get
             if args.replay:
@@ -299,7 +318,8 @@ def main():
                 require(bundle.get('schema') == 'refundcheck/tidepool-audit/v1','Неизвестный формат записи.')
                 address, get = bundle['depositAddress'], saved_request(bundle)
             require(address, 'Укажите --deposit-address или --replay.')
-            report = run_check({'stage':'refund','depositAddress':address,'requirements':args.rules,'receipt':receipt},
+            report = run_check({'stage':'refund','depositAddress':address,'requirements':args.rules,'receipt':receipt,
+                                'promise':promised.load_promise(args.promise) if args.promise else None},
                                args.evidence, get=get)
             if args.save:
                 # Only responses already available on the public testnet; wallet files stay separate.

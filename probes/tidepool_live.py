@@ -9,6 +9,7 @@ from urllib.parse import urlencode, urlsplit
 from urllib.request import Request, build_opener, HTTPRedirectHandler
 
 from . import refund_privacy, zcash_addr
+from .promise import check_promise, missing_promise
 from .tidepool_gate import HASH, TAZ, refund_hash, confirmed_output, require
 
 BASE = 'https://www.usetidepool.tech'
@@ -187,11 +188,14 @@ def wallet_check(receipt, address, txid, vout, expected, observer, order, deposi
                'Локальная запись не подтверждает txid, выход, сумму и блок этого возврата.')
 
 
-def inspect_order(address, verify, requirements, receipt=None, get=fetch):
+def inspect_order(address, verify, requirements, receipt=None, get=fetch, promise=None):
     status = status_for(address, get)
     quote = status['quoteResponse']
     report = preflight(quote, verify, status=status)
     report.update(stage='refund', notice='', confirmedRefund=False)
+    checks = report['checks']
+    checks['promise'] = (missing_promise() if promise is None else
+                         check_promise(promise, status, address, report, PROVIDERS_PATH))
     state = status['status']
     # A SUCCESS with refundedAmount is often change/excess, not a cancelled order.
     if state not in ('REFUNDED', 'FAILED') or not status.get('swapDetails', {}).get('refundedAmount'):
@@ -233,4 +237,7 @@ def inspect_order(address, verify, requirements, receipt=None, get=fetch):
     report.update(confirmedRefund=True, reason=details.get('refundReason'), refundTxid=txid,
                   depositTxids=sorted(deposits), refundZats=amount, vout=vout, height=int(chain['blockHeight']),
                   blockHash=chain['blockHash'], confirmations=int(chain['confirmations']), chainSource=SCAN + txid)
+    if checks['promise']['code'] == 'PROMISE_PENDING':
+        checks['promise'] = check_promise(promise, status, address, report, PROVIDERS_PATH)
+    report['outcomeMessage'] = refund_privacy.outcome_message(amount, 'test', checks['received']['state'])
     return evaluate(report, requirements)

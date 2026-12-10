@@ -1,0 +1,162 @@
+"""Test promise binding and refund outcomes against recorded Tidepool data."""
+from datetime import datetime, timedelta
+from hashlib import sha256
+import json
+import os
+from pathlib import Path
+import sys
+import tempfile
+import unittest
+
+ROOT = Path(__file__).resolve().parents[1]
+sys.path.insert(0, str(ROOT))
+from probes import promise, tidepool_live as live
+from refund_check import saved_request, signed
+
+PROVIDERS_PATH = ROOT / 'providers.json'
+
+
+def read(path):
+    return json.loads((ROOT / path).read_text(encoding='utf-8'))
+
+
+class PromiseTests(unittest.TestCase):
+    def setUp(self):
+        os.environ['REFUNDCHECK_OFFLINE'] = '1'
+        self.bundle = read('examples/tidepool-audit.json')
+        self.address = self.bundle['depositAddress']
+        self.wallet = read('evidence/tidepool/wallet-receipt.json')
+        self.promise = promise.load_promise(ROOT / 'examples/tidepool-promise.json')
+
+    def audit(self, receipt=None, artifact=True, requirements=('promise',)):
+        return live.inspect_order(
+            self.address, signed, requirements, receipt, saved_request(self.bundle),
+            promise=self.promise if artifact else None,
+        )
+
+    def assert_check(self, report, code, state):
+        check = report['checks']['promise']
+        self.assertEqual(check['code'], code)
+        self.assertEqual(check['state'], state)
+
+    def test_creation_with_signed_quote(self):
+        quote = read('examples/new-unfunded-quote.json')
+        now = datetime.fromisoformat(quote['timestamp'].replace('Z', '+00:00'))
+        report = live.preflight(quote, signed, now=now)
+        artifact = promise.make_promise(report, quote, PROVIDERS_PATH)
+        canonical = json.dumps(quote, sort_keys=True, separators=(',', ':'), ensure_ascii=False).encode('utf-8')
+        self.assertEqual(set(artifact), {
+            'schema', 'toolVersion', 'createdAt', 'binding', 'provider', 'orderId',
+            'depositAddress', 'refundTo', 'quoteSha256', 'signatureVerified',
+            'quoteExpiredAtCreation', 'providerStatusAtCreation', 'providersSha256', 'refundPrivacy',
+        })
+        self.assertEqual(artifact['schema'], 'refundcheck/promise/v1')
+        self.assertEqual(artifact['toolVersion'], '1.1.0')
+        self.assertEqual(datetime.fromisoformat(artifact['createdAt']).utcoffset(), timedelta(0))
+        self.assertEqual(artifact['quoteSha256'], sha256(canonical).hexdigest())
+        self.assertEqual(artifact['providersSha256'], sha256(PROVIDERS_PATH.read_bytes()).hexdigest())
+        self.assertEqual(artifact['binding'], 'signed-quote')
+        self.assertEqual(artifact['orderId'], quote['correlationId'])
+        self.assertEqual(artifact['depositAddress'], quote['quote']['depositAddress'])
+        self.assertEqual(artifact['refundTo'], quote['quoteRequest']['refundTo'])
+        self.assertIs(artifact['signatureVerified'], True)
+        self.assertIs(artifact['quoteExpiredAtCreation'], False)
+        self.assertIsNone(artifact['providerStatusAtCreation'])
+        self.assertEqual(artifact['refundPrivacy'], report['refundPrivacy'])
+
+    def test_creation_with_parameters(self):
+        report = live.preflight_parameters(self.address, 'tidepool-testnet')
+        artifact = promise.make_promise(report, None, PROVIDERS_PATH)
+        self.assertEqual(artifact['binding'], 'parameters-only')
+        self.assertIs(artifact['signatureVerified'], False)
+        for key in ('orderId', 'depositAddress', 'quoteSha256', 'quoteExpiredAtCreation', 'providerStatusAtCreation'):
+            self.assertIsNone(artifact[key], key)
+
+    def test_write_does_not_overwrite(self):
+        with tempfile.TemporaryDirectory() as directory:
+            path = Path(directory) / 'promise.json'
+            promise.write_promise(self.promise, path)
+            original = path.read_bytes()
+            self.assertEqual(original.decode('utf-8'), json.dumps(self.promise, ensure_ascii=False, indent=2) + '\n')
+            with self.assertRaises(FileExistsError):
+                promise.write_promise({'schema': 'other'}, path)
+            self.assertEqual(path.read_bytes(), original)
+
+    def test_load_rejects_missing_key_or_unknown_schema(self):
+        missing = dict(self.promise)
+        del missing['refundPrivacy']
+        with tempfile.TemporaryDirectory() as directory:
+            for payload in (missing, {**self.promise, 'schema': 'other'}):
+                with self.subTest(payload=payload.get('schema')):
+                    path = Path(directory) / 'promise.json'
+                    path.write_text(json.dumps(payload), encoding='utf-8')
+                    with self.assertRaises(ValueError):
+                        promise.load_promise(path)
+
+    def test_recorded_warning_is_confirmed(self):
+        self.assert_check(self.audit(self.wallet), 'PROMISE_WARNING_CONFIRMED', 'pass')
+
+    def test_private_promise_is_broken(self):
+        self.promise['refundPrivacy']['canPromisePrivateRefund'] = 'yes'
+        report = self.audit(self.wallet)
+        self.assert_check(report, 'PROMISE_BROKEN', 'fail')
+        self.assertEqual(report['exitCode'], 1)
+
+    def test_unknown_and_risk_resolve(self):
+        for verdict, code in (('unknown', 'PROMISE_RESOLVED_TRANSPARENT'), ('risk', 'PROMISE_RISK_RESOLVED')):
+            with self.subTest(verdict=verdict):
+                self.promise['refundPrivacy']['canPromisePrivateRefund'] = verdict
+                self.assert_check(self.audit(), code, 'pass')
+
+    def test_quote_mismatch_precedes_registry_notice(self):
+        self.promise['quoteSha256'] = '0' * 64
+        self.promise['providersSha256'] = '0' * 64
+        report = self.audit()
+        self.assert_check(report, 'PROMISE_QUOTE_MISMATCH', 'fail')
+        self.assertNotIn('Реестр провайдеров изменился после выдачи обещания.', report.get('notice', ''))
+
+    def test_refund_to_mismatch(self):
+        self.promise['refundTo'] = self.address
+        self.assert_check(self.audit(), 'PROMISE_QUOTE_MISMATCH', 'fail')
+
+    def test_wrong_order_is_rejected(self):
+        self.promise['orderId'] = 'wrong'
+        with self.assertRaisesRegex(ValueError, r'^Обещание относится к другому заказу\.$'):
+            self.audit()
+
+    def test_parameters_only_is_rejected(self):
+        self.promise['binding'] = 'parameters-only'
+        with self.assertRaisesRegex(ValueError, r'^Для audit нужно обещание, созданное по подписанной котировке\.$'):
+            self.audit()
+
+    def test_wrong_provider_is_rejected(self):
+        self.promise['provider'] = 'maya-regtest'
+        with self.assertRaisesRegex(ValueError, r'^Обещание выдано для другого провайдера\.$'):
+            self.audit()
+
+    def test_pending_order(self):
+        status = self.bundle['observations'][live.BASE + '/v0/status?depositAddress=' + self.address]
+        status['status'] = 'PENDING_DEPOSIT'
+        report = self.audit(self.wallet)
+        self.assertFalse(report['confirmedRefund'])
+        self.assert_check(report, 'PROMISE_PENDING', 'unknown')
+        self.assertEqual(report['exitCode'], 2)
+
+    def test_registry_mismatch_adds_notice(self):
+        self.promise['providersSha256'] = '0' * 64
+        report = self.audit()
+        self.assert_check(report, 'PROMISE_WARNING_CONFIRMED', 'pass')
+        self.assertIn('Реестр провайдеров изменился после выдачи обещания.', report['notice'])
+
+    def test_missing_promise(self):
+        self.assert_check(self.audit(artifact=False), 'PROMISE_MISSING', 'unknown')
+
+    def test_outcome_message_with_and_without_wallet(self):
+        public = 'В блокчейне видны адрес и сумма выхода.'
+        for receipt, wallet_message in (
+            (self.wallet, 'Кошелёк подтвердил получение.'),
+            (None, 'Получение кошельком не подтверждено.'),
+        ):
+            with self.subTest(receipt=receipt is not None):
+                report = self.audit(receipt)
+                self.assertEqual(report['outcomeMessage']['ru'], f'Вернулись 0,004 TAZ. {wallet_message} {public}')

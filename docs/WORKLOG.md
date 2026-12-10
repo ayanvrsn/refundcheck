@@ -56,6 +56,16 @@
 Открытые вопросы: нет.
 Коммит: 0d16a09
 
+## День 6 — 2026-12-10
+Сделано: §11, квитанция обещания и проверка audit
+Команды:
+- `REFUNDCHECK_OFFLINE=1 python3 -B -m unittest discover -s probes` → exit 0, 104 теста.
+- Команда §11.9 создала фикстуру с TRANSPARENT_ADDRESS и quoteExpiredAtCreation=true.
+- `REFUNDCHECK_OFFLINE=1 python3 -B refund_check.py audit --replay examples/tidepool-audit.json --wallet evidence/tidepool/wallet-receipt.json --promise examples/tidepool-promise.json --require received --require promise --json` → exit 0, PROMISE_WARNING_CONFIRMED.
+Отклонения: см. раздел «Отклонения».
+Открытые вопросы: нет.
+Коммит: cdd286e
+
 ## Отклонения
 
 - День 1, §7.7.12 и §22.3. [ZIP-316](https://zips.z.cash/zip-0316#metadata-items) требует отклонять адреса Revision 0 с MUST-understand metadata. ТЗ считает их валидными и ведёт к `UNSUPPORTED_UA_METADATA` по правилу §9.3.7. Нормативное отклонение ведёт к правилу §9.3.1 `UNSUPPORTED_ADDRESS`. После разрешения Аяна реализован нормативный вариант. Gate дня 1 пройден.
