@@ -1,0 +1,104 @@
+"""Exercise the local RefundCheck API with the network adapters disabled."""
+import http.client
+import json
+import os
+from pathlib import Path
+import sys
+from threading import Thread
+import unittest
+
+ROOT = Path(__file__).resolve().parents[1]
+sys.path.insert(0, str(ROOT))
+from probes import refund_privacy
+from refund_check import build_server
+
+
+class ServerTests(unittest.TestCase):
+    def setUp(self):
+        os.environ['REFUNDCHECK_OFFLINE'] = '1'
+        self.server = build_server(ROOT / 'evidence', 0)
+        self.worker = Thread(target=self.server.serve_forever, kwargs={'poll_interval': 0.01})
+        self.worker.start()
+
+    def tearDown(self):
+        self.server.shutdown()
+        self.worker.join()
+        self.server.server_close()
+
+    def request(self, method, path, body=None, headers=None):
+        connection = http.client.HTTPConnection('127.0.0.1', self.server.server_port, timeout=15)
+        try:
+            connection.request(method, path, body=body, headers=headers or {})
+            response = connection.getresponse()
+            return response.status, response.headers, response.read()
+        finally:
+            connection.close()
+
+    def post(self, payload, **headers):
+        status, _, body = self.request(
+            'POST', '/api/check', json.dumps(payload).encode('utf-8'),
+            {'Content-Type': 'application/json', **headers},
+        )
+        return status, json.loads(body)
+
+    def test_presets(self):
+        registry = refund_privacy.load_providers(ROOT / 'providers.json')
+        expected_provider = (
+            'maya-mainnet' if registry['tidepool-testnet']['quoteAccepts']['unified']['level']
+            == 'unsupported' else 'tidepool-testnet'
+        )
+        expected = {
+            'transparent-quote': 'TRANSPARENT_ADDRESS',
+            'refund-replay': 'TRANSPARENT_ADDRESS',
+            'multi-receiver-ua': 'UA_RECEIVER_CHOICE_UNKNOWN',
+            'maya-sapling': 'SHIELDED_SUPPORTED',
+        }
+        for preset, code in expected.items():
+            with self.subTest(preset=preset):
+                status, report = self.post({'preset': preset, 'stage': 'ignored', 'requirements': 'ignored'})
+                self.assertEqual(status, 200, report)
+                self.assertEqual(report['refundPrivacy']['code'], code)
+                if preset == 'refund-replay':
+                    self.assertEqual(report['checks']['promise']['code'], 'PROMISE_WARNING_CONFIRMED')
+                if preset == 'multi-receiver-ua':
+                    self.assertEqual(report['provider'], expected_provider)
+
+    def test_parameters(self):
+        status, report = self.post({
+            'stage': 'preflight',
+            'source': 'parameters',
+            'provider': 'tidepool-testnet',
+            'refundTo': 'tmCUcKPic7uE55G5mdFvnBR4bcMdNX1xk5x',
+            'requirements': ['shielded'],
+        })
+        self.assertEqual(status, 200, report)
+        self.assertEqual(report['refundPrivacy']['code'], 'TRANSPARENT_ADDRESS')
+        self.assertIs(report['signatureVerified'], False)
+
+    def test_unknown_preset(self):
+        self.assertEqual(self.post({'preset': 'invalid'}), (422, {'error': 'Неизвестный сценарий.'}))
+
+    def test_external_origin(self):
+        status, _ = self.post({'preset': 'transparent-quote'}, Origin='http://evil.example')
+        self.assertEqual(status, 422)
+
+    def test_cross_site(self):
+        status, _ = self.post({'preset': 'transparent-quote'}, **{'Sec-Fetch-Site': 'cross-site'})
+        self.assertEqual(status, 422)
+
+    def test_request_exceeding_size_limit(self):
+        status, _, _ = self.request(
+            'POST', '/api/check', b' ' * 200_001, {'Content-Type': 'application/json'},
+        )
+        self.assertEqual(status, 422)
+
+    def test_evidence_path_traversal_is_rejected(self):
+        for path in ('/evidence/../refund_check.py', '/evidence/tidepool/../../providers.json'):
+            with self.subTest(path=path):
+                status, _, _ = self.request('GET', path)
+                self.assertEqual(status, 404)
+
+    def test_index(self):
+        status, headers, _ = self.request('GET', '/')
+        self.assertEqual(status, 200)
+        self.assertEqual(headers.get_content_type(), 'text/html')

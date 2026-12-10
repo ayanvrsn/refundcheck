@@ -104,7 +104,31 @@ def read_object(value):
     return value
 
 
+def run_preset(name, evidence):
+    examples = ROOT / 'examples'
+    if name == 'transparent-quote':
+        return run_check({'stage':'preflight', 'source':'file', 'requirements':['shielded'],
+                          'quote':load(examples, 'new-unfunded-quote')}, evidence)
+    if name == 'refund-replay':
+        bundle = load(examples, 'tidepool-audit')
+        return run_check({'stage':'refund','depositAddress':bundle['depositAddress'],
+                          'requirements':['received','promise'], 'receipt':load(evidence / 'tidepool','wallet-receipt'),
+                          'promise':promised.load_promise(examples / 'tidepool-promise.json')},
+                         evidence, get=saved_request(bundle))
+    if name == 'maya-sapling':
+        return live.preflight_parameters(load(evidence / 'maya','order')['destination'], 'maya-regtest', ['shielded'])
+    if name == 'multi-receiver-ua':
+        registry = load_providers(PROVIDERS)
+        rejects = registry['tidepool-testnet']['quoteAccepts']['unified']['level'] == 'unsupported'
+        fixture = load(examples / 'fixtures','addresses')['addresses']
+        address = fixture['ua-main-t-s-o' if rejects else 'ua-test-t-s-o']
+        return live.preflight_parameters(address, 'maya-mainnet' if rejects else 'tidepool-testnet', ['shielded'], registry)
+    raise ValueError('Неизвестный сценарий.')
+
+
 def run_check(payload, evidence, get=live.fetch, dry=live.dry_example, quote_capture=None):
+    if 'preset' in payload:
+        return run_preset(payload['preset'], evidence)
     stage = payload.get('stage')
     rules = payload.get('requirements', [])
     require(isinstance(rules, list) and all(isinstance(x, str) and x in live.RULES for x in rules),
@@ -167,7 +191,7 @@ def status_text(report):
     return '\n'.join(lines)
 
 
-def serve(evidence, port):
+def build_server(evidence, port):
     class Handler(BaseHTTPRequestHandler):
         def do_POST(self):
             try:
@@ -230,7 +254,11 @@ def serve(evidence, port):
             self.wfile.write(content)
         def log_message(self,*args):
             pass
-    with ThreadingHTTPServer(("127.0.0.1", port), Handler) as server:
+    return ThreadingHTTPServer(("127.0.0.1", port), Handler)
+
+
+def serve(evidence, port):
+    with build_server(evidence, port) as server:
         print(f"http://127.0.0.1:{server.server_port}/", flush=True)
         server.serve_forever()
 

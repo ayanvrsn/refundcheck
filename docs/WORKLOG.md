@@ -66,6 +66,15 @@
 Открытые вопросы: нет.
 Коммит: cdd286e
 
+## День 7 — 2026-12-10
+Сделано: §13–14, локальный сервер и UI пресетов
+Команды:
+- `REFUNDCHECK_OFFLINE=1 python3 -B -m unittest discover -s probes -q` → exit 0, 112 тестов.
+- `rg -n "innerHTML|outerHTML|insertAdjacentHTML|eval\\(|new Function|<script src" index.html` → exit 1, совпадений нет.
+Отклонения: см. раздел «Отклонения».
+Открытые вопросы: нет.
+Коммит: 60b87ee
+
 ## Отклонения
 
 - День 1, §7.7.12 и §22.3. [ZIP-316](https://zips.z.cash/zip-0316#metadata-items) требует отклонять адреса Revision 0 с MUST-understand metadata. ТЗ считает их валидными и ведёт к `UNSUPPORTED_UA_METADATA` по правилу §9.3.7. Нормативное отклонение ведёт к правилу §9.3.1 `UNSUPPORTED_ADDRESS`. После разрешения Аяна реализован нормативный вариант. Gate дня 1 пройден.

@@ -78,3 +78,44 @@ class PreflightCLI(unittest.TestCase):
         self.assertEqual(cli('verify','--case','maya','--require','shielded','--require','received').returncode, 0)
         self.assertEqual(cli('audit','--replay','examples/tidepool-audit.json','--wallet',
                              'evidence/tidepool/wallet-receipt.json','--require','received').returncode, 0)
+
+
+class PromiseCLI(unittest.TestCase):
+    def test_promises_and_replay(self):
+        base = ('audit','--replay','examples/tidepool-audit.json','--promise',
+                'examples/tidepool-promise.json','--require','received','--require','promise','--json')
+        for receipt, code in [((), 2), (('--wallet','evidence/tidepool/wallet-receipt.json'), 0)]:
+            with self.subTest(receipt=receipt):
+                result = cli(*base, *receipt)
+                self.assertEqual(result.returncode, code, result.stderr)
+                report = json.loads(result.stdout)
+                self.assertEqual(report['checks']['promise']['code'], 'PROMISE_WARNING_CONFIRMED')
+                beginning = 'Вернулись 0,004 TAZ. '
+                self.assertTrue(report['outcomeMessage']['ru'].startswith(beginning + (
+                    'Кошелёк подтвердил получение.' if receipt else 'Получение кошельком не подтверждено.')))
+
+    def test_preserve_existing_promise(self):
+        with tempfile.TemporaryDirectory() as directory:
+            target = Path(directory) / 'promise.json'
+            args = ('preflight','--quote','evidence/tidepool/quote.json','--promise-out',str(target))
+            self.assertEqual(cli(*args).returncode, 2)
+            original = target.read_bytes()
+            result = cli(*args)
+            self.assertEqual(result.returncode, 2)
+            self.assertEqual(result.stderr.strip(), f'Проверка не пройдена: Файл обещания уже существует: {target}')
+            self.assertEqual(target.read_bytes(), original)
+
+    def test_matrix_additional_promise_flags(self):
+        rows = [
+            (('verify','--promise','x'),'Для проверки своего заказа выберите preflight или audit.'),
+            (('serve','--promise-out','x'),'Для проверки своего заказа выберите preflight или audit.'),
+            (('audit','--promise-out','x'),'audit принимает --deposit-address или --replay.'),
+            (('audit','--provider','maya-mainnet'),'audit принимает --deposit-address или --replay.'),
+            (('preflight','--promise','x'),'--promise применяется к audit.'),
+            (('preflight','--dry-example','--promise-out','x'),'Обещание по пробной котировке не создаётся: у неё нет заказа.'),
+        ]
+        for args, message in rows:
+            with self.subTest(args=args):
+                result = cli(*args)
+                self.assertEqual(result.returncode, 2)
+                self.assertEqual(result.stderr.strip(), 'Проверка не пройдена: ' + message)

@@ -71,6 +71,14 @@ dd { margin: 0; text-align: right; font-variant-numeric: tabular-nums; }
 
 [hidden]{display:none!important}.nav{display:flex;gap:6px;align-items:center}.nav button{border:0;color:var(--muted);font-weight:650}.nav [aria-pressed=true]{background:var(--green);color:#fff}.hero{max-width:780px;margin-bottom:24px}.hero h1{font-family:Georgia,serif;font-weight:500;letter-spacing:-.045em}.workgrid{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1.05fr);gap:18px;align-items:start}.box,.report{padding:20px;border:1px solid var(--border);background:#fff;border-radius:12px;min-width:0}.box h2,.report h2{font-size:1.1rem}.labform{display:grid;gap:15px}.labform label:not(.check){display:grid;gap:5px;font-size:.86rem;font-weight:620}.labform input:not([type=checkbox]),.labform select{font:inherit;min-width:0;width:100%;box-sizing:border-box;border:1px solid #c5d4cc;border-radius:6px;background:white;padding:9px}.help,.meta{font-size:.8rem;color:var(--muted)}.labform fieldset{border:0;padding:0;margin:0}.labform legend{font-size:.85rem;font-weight:680;margin-bottom:5px}.check{display:block;font-size:.82rem;margin:4px 0}.check input{accent-color:var(--green)}.primary{background:var(--green);color:white;font-weight:680;padding:10px 14px}.primary:hover:not(:disabled){background:#104b3c}.result-line{border-top:1px solid var(--border);padding:10px 0;line-height:1.35}.result-line p{font-size:.84rem;margin:4px 0}.badge{display:inline-block;padding:2px 7px;border-radius:5px;font-size:.74rem;font-weight:690;background:#edf0ee}.badge.fail{color:#893623;background:#f8e9e2}.badge.pass{color:#17583e;background:#e6f2e9}.result-line strong{margin-left:6px;font-size:.85rem}.report p,.report dd{overflow-wrap:anywhere}.result-meta{margin:12px 0;font-size:.8rem}.report h2{margin-bottom:6px}.examples-head{display:flex;justify-content:space-between;gap:8px;margin-bottom:8px}.footer-note{font-size:.76rem;color:var(--muted);margin:18px 0}.box input[type=file]{font-size:.76rem}
 @media(max-width:730px){.workgrid{grid-template-columns:1fr}.nav button{font-size:.75rem;padding:6px}.topbar{gap:6px}.hero h1{font-size:2.2rem}}
+.presets { display: flex; flex-wrap: wrap; align-items: center; gap: 7px; margin-bottom: 16px; }
+.presets h2 { font-size: .9rem; margin-right: 3px; }
+.privacy-verdict { border-bottom: 1px solid var(--border); padding-bottom: 14px; margin-bottom: 14px; }
+.privacy-verdict p, .refund-outcome { margin-top: 8px; }
+.privacy-verdict ul { margin: 8px 0 0; padding-left: 20px; font-size: .83rem; }
+.privacy-verdict li { overflow-wrap: anywhere; }
+.privacy-verdict li a, .privacy-verdict li .help { display: block; }
+.refund-outcome { font-weight: 620; padding-bottom: 10px; }
 </style>
 </head>
 <body>
@@ -83,10 +91,24 @@ dd { margin: 0; text-align: right; font-variant-numeric: tabular-nums; }
 <main>
   <section id="workbench">
     <div class="hero"><h1>Проверка возврата Zcash</h1><p class="intro">До отправки денег проверьте, куда обменник собирается их вернуть. После отмены сверьте его ответ с блокчейном и своим кошельком.</p></div>
-    <div class="workgrid"><form id="form" class="box labform"><h2>Tidepool · Zcash Testnet</h2>
+    <section class="presets" aria-labelledby="presets-title">
+      <h2 id="presets-title">Сценарии</h2>
+      <button type="button" data-preset="transparent-quote">Прозрачный адрес в котировке</button>
+      <button type="button" data-preset="refund-replay">Возврат после отмены</button>
+      <button type="button" data-preset="multi-receiver-ua">Адрес с несколькими получателями</button>
+      <button type="button" data-preset="maya-sapling">Sapling-возврат MAYA</button>
+    </section>
+    <div class="workgrid"><form id="form" class="box labform"><h2 id="form-provider">Tidepool · Zcash Testnet</h2>
       <label>Когда проверяем<select id="stage"><option value="preflight">До депозита · проверить котировку</option><option value="refund">После обмена · проверить возврат</option></select></label>
-      <label id="source-label">Источник<select id="source"><option value="example">Новая пробная котировка Tidepool</option><option value="address">Мой заказ по депозитному адресу</option><option value="file">Моя подписанная котировка (JSON)</option></select></label>
+      <label id="provider-label">Провайдер<select id="provider">
+        <option value="tidepool-testnet">Tidepool Testnet</option>
+        <option value="maya-regtest">MAYAChain mocknet (regtest, v1.129.0)</option>
+        <option value="maya-mainnet">MAYAChain mainnet</option>
+      </select></label>
+      <p id="provider-hint" class="help">Подписанные котировки есть только у Tidepool Testnet.</p>
+      <label id="source-label">Источник<select id="source"><option value="example">Новая пробная котировка Tidepool</option><option value="address">Мой заказ по депозитному адресу</option><option value="file">Моя подписанная котировка (JSON)</option><option value="parameters">Адрес возврата (параметры заказа)</option></select></label>
       <p id="dry-hint" class="help">По нажатию запрашивается новый dry quote с публичными тестовыми адресами примера. Депозит и перевод не создаются.</p>
+      <label id="refund-to-label" hidden>Адрес возврата<input id="refund-to" autocomplete="off" spellcheck="false" placeholder="t…, z…, u…"></label>
       <label id="address-label" hidden>Депозитный адрес заказа<input id="order-address" placeholder="tm… или t2…" autocomplete="off" spellcheck="false"></label>
       <label id="quote-label" hidden>Подписанный ответ Tidepool<input id="quote-file" type="file" accept=".json,application/json"></label>
       <label id="receipt-label" hidden>Квитанция кошелька · необязательно<input id="receipt-file" type="file" accept=".json,application/json"><small class="help">JSON gettransaction или локальная квитанция RefundCheck. Файл обрабатывается на вашем компьютере.</small></label>
@@ -148,7 +170,9 @@ function evidence(parent, source, label) {
   const path = source.startsWith('/') ? source : `/${source.startsWith('evidence/') ? '' : 'evidence/'}${source}`;
   const url = new URL(path, window.location.origin);
   if (url.origin !== window.location.origin || !url.pathname.startsWith('/evidence/')) return;
-  add(parent, 'a', label).href = url.pathname;
+  const link = add(parent, 'a', label);
+  link.href = url.pathname;
+  return link;
 }
 
 function lane(card, title, source, label) {
@@ -242,6 +266,7 @@ const control = id => document.getElementById(id);
 const resultBox = control('live-result');
 const stage = control('stage');
 const source = control('source');
+const provider = control('provider');
 let requestNo = 0;
 
 function choosePage(showExamples) {
@@ -258,7 +283,16 @@ choosePage(location.hash === '#examples');
 
 function syncFields() {
   const after = stage.value === 'refund';
-  control('source-label').hidden = after;
+  const parameters = !after && source.value === 'parameters';
+  control('source-label').hidden = control('provider-label').hidden = after;
+  control('provider-hint').hidden = after || parameters;
+  control('refund-to-label').hidden = !parameters;
+  control('refund-to').required = parameters;
+  for (const option of provider.options) {
+    option.disabled = !parameters && option.value !== 'tidepool-testnet';
+  }
+  if (!after && !parameters) provider.value = 'tidepool-testnet';
+  control('form-provider').textContent = parameters ? provider.selectedOptions[0].textContent : 'Tidepool · Zcash Testnet';
   control('dry-hint').hidden = after || source.value !== 'example';
   control('address-label').hidden = !after && source.value !== 'address';
   control('order-address').required = !control('address-label').hidden;
@@ -284,17 +318,68 @@ async function fileJSON(field) {
   if (file.size > 180000) throw Error('Файл превышает 180 КБ.');
   return JSON.parse(await file.text());
 }
+function paintPrivacy(privacy) {
+  const verdict = privacy.canPromisePrivateRefund;
+  const headings = {
+    yes: 'Да — можно обещать приватный возврат',
+    no: 'Нет — приватный возврат обещать нельзя',
+    unknown: 'Не установлено — обещать приватный возврат нельзя',
+    risk: 'Риск — возврат может не дойти',
+  };
+  const levels = {
+    'verified-own-run': 'собственный прогон',
+    'observed-public-record': 'публичная историческая запись',
+    documented: 'документация провайдера',
+    unsupported: 'не поддерживается',
+    unknown: 'нет данных',
+  };
+  const receivers = {
+    p2pkh: 'прозрачный P2PKH',
+    p2sh: 'прозрачный P2SH',
+    sapling: 'Sapling',
+    orchard: 'Orchard',
+  };
+  const section = add(resultBox, 'section', undefined, 'privacy-verdict');
+  add(section, 'h2', headings[verdict]);
+  const color = {yes: ' pass', no: ' fail', risk: ' fail'}[verdict] || '';
+  add(section, 'span', privacy.code, 'badge' + color);
+  add(section, 'p', privacy.userMessage.ru);
+  add(section, 'p', privacy.developerHint.ru, 'help');
+  if (privacy.address.receivers.length) {
+    const list = add(section, 'ul');
+    for (const receiver of privacy.address.receivers) {
+      const typecode = Number(receiver.typecode).toString(16).toUpperCase().padStart(2, '0');
+      add(list, 'li', receivers[receiver.type] ?? `неизвестный 0x${typecode}`);
+    }
+  }
+  if (privacy.basis.length) {
+    const list = add(section, 'ul');
+    for (const item of privacy.basis) {
+      const row = add(list, 'li', `${item.pool}: ${levels[item.level]}`);
+      for (const reference of item.evidence) {
+        const path = typeof reference === 'string' ? reference : reference.url;
+        const localEvidence = /^\/?evidence\//.test(path);
+        if (!localEvidence || !evidence(row, path, path)) add(row, 'span', path, 'help');
+      }
+    }
+  }
+}
+
 function paintReport(report) {
   resultBox.replaceChildren();
+  if (report.refundPrivacy) paintPrivacy(report.refundPrivacy);
   const names={pass:'Требования выполнены',fail:'Требование нарушено',unknown:'Недостаточно данных',observed:'Результаты проверки'};
   add(resultBox,'h2',names[report.decision] || 'Результаты');
-  add(resultBox,'p',(report.dry?'Пробная котировка':'Заказ')+' · подпись котировки проверена','meta');
+  const meta = report.source === 'parameters' ? 'Параметры заказа · подпись не проверялась' :
+    (report.dry ? 'Пробная котировка' : 'Заказ') + ' · подпись котировки проверена';
+  add(resultBox, 'p', meta, 'meta');
   if(report.notice) add(resultBox,'p',report.notice,'help');
   const list=add(resultBox,'dl',undefined,'result-meta');
   field(list,'Заказ',report.order);
   if(report.providerStatus) field(list,'Статус Tidepool',report.providerStatus);
   if(report.refundTxid) field(list,'Транзакция возврата',report.refundTxid);
   if(report.refundZats!=null) field(list,'Возврат в блокчейне',formatZec(report.refundZats));
+  if (report.outcomeMessage) add(resultBox, 'p', report.outcomeMessage.ru, 'refund-outcome');
   for (const [key,item] of Object.entries(report.checks)) {
     const box=add(resultBox,'div',undefined,'result-line');
     const labels={pass:'Да',fail:'Нет',unknown:'Не установлено'};
@@ -303,24 +388,46 @@ function paintReport(report) {
     add(box,'p',item.message);
   }
 }
-control('form').onsubmit=async event=>{
-  event.preventDefault();
+async function formRequest() {
+  const rules = Array.from(document.querySelectorAll('.check input:checked')).map(input => input.value)
+    .filter(key => key !== 'received' || stage.value === 'refund');
+  const data = {
+    stage: stage.value,
+    source: source.value,
+    requirements: rules,
+    depositAddress: control('order-address').value.trim(),
+  };
+  if (data.stage === 'preflight') {
+    data.provider = provider.value;
+    if (data.source === 'parameters') data.refundTo = control('refund-to').value;
+    if (data.source === 'file') data.quote = await fileJSON('quote-file');
+  }
+  if (data.stage === 'refund') data.receipt = await fileJSON('receipt-file');
+  return data;
+}
+
+async function checkRequest(getRequest) {
   const serial=++requestNo;
   control('run-check').disabled=true;
   resultBox.replaceChildren(); add(resultBox,'p','Проверяем данные…');
   try{
-    const rules=Array.from(document.querySelectorAll('.check input:checked')).map(x=>x.value)
-      .filter(key=>key!=='received'||stage.value==='refund');
-    const data={stage:stage.value,source:source.value,requirements:rules,depositAddress:control('order-address').value.trim()};
-    if(data.stage==='preflight' && data.source==='file') data.quote=await fileJSON('quote-file');
-    if(data.stage==='refund') data.receipt=await fileJSON('receipt-file');
+    const data = await getRequest();
+    if (serial !== requestNo) return;
     const resp=await fetch('/api/check',{method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify(data)});
     const report=await resp.json(); if(serial!==requestNo)return;
     if(!resp.ok) throw Error(report.error||'Не удалось проверить заказ.');
     paintReport(report);
   }catch(error){if(serial===requestNo){resultBox.replaceChildren();add(resultBox,'h2','Проверка не завершена');add(resultBox,'p',error.message);}}
   finally{if(serial===requestNo)control('run-check').disabled=false;}
+}
+
+control('form').onsubmit = event => {
+  event.preventDefault();
+  checkRequest(formRequest);
 };
+for (const button of document.querySelectorAll('[data-preset]')) {
+  button.addEventListener('click', () => checkRequest(() => ({preset: button.dataset.preset})));
+}
 </script>
 </body>
 </html>
