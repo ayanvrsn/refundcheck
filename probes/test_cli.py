@@ -119,3 +119,17 @@ class PromiseCLI(unittest.TestCase):
                 result = cli(*args)
                 self.assertEqual(result.returncode, 2)
                 self.assertEqual(result.stderr.strip(), 'Проверка не пройдена: ' + message)
+
+
+class DemoCLI(unittest.TestCase):
+    def test_listed_examples_run_offline(self):
+        result = cli('demo', '--json')
+        self.assertEqual(result.returncode, 0, result.stderr)
+        reports = json.loads(result.stdout)
+        self.assertEqual([report['exitCode'] for report in reports.values()], [1, 2, 0, 0])
+        self.assertEqual(reports['refund-replay']['checks']['promise']['code'], 'PROMISE_WARNING_CONFIRMED')
+
+    def test_selected_example_retains_policy_exit_code(self):
+        result = cli('demo', '--preset', 'transparent-quote', '--json')
+        self.assertEqual(result.returncode, 1, result.stderr)
+        self.assertEqual(json.loads(result.stdout)['refundPrivacy']['code'], 'TRANSPARENT_ADDRESS')

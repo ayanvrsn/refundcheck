@@ -18,6 +18,7 @@ from probes import promise as promised
 TOOL_VERSION = "1.1.0"
 ROOT = Path(__file__).resolve().parent
 PROVIDERS = ROOT / "providers.json"
+PRESETS = ("transparent-quote", "multi-receiver-ua", "maya-sapling", "refund-replay")
 
 
 def load(directory, name):
@@ -271,7 +272,7 @@ def serve(evidence, port):
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--version", action="version", version=f"RefundCheck {TOOL_VERSION}")
-    parser.add_argument("command", choices=("verify","serve","preflight","audit"))
+    parser.add_argument("command", choices=("verify","serve","preflight","audit","demo"))
     parser.add_argument("--evidence", type=Path, default=ROOT/"evidence")
     parser.add_argument("--json", action="store_true")
     parser.add_argument("--port", type=int, default=4325)
@@ -289,8 +290,22 @@ def main():
     parser.add_argument('--promise-out', type=Path)
     parser.add_argument('--promise', type=Path)
     parser.add_argument('--lang', choices=('ru','en'), default='ru')
+    parser.add_argument("--preset", choices=PRESETS, help="Записанный сценарий для команды demo")
     args = parser.parse_args()
     try:
+        require(args.command == 'demo' or args.preset is None, '--preset применяется к demo.')
+        if args.command == 'demo':
+            require(not any((args.quote, args.deposit_address, args.dry_example, args.replay,
+                             args.refund_to, args.provider, args.wallet, args.rules, args.case,
+                             args.save, args.promise, args.promise_out)),
+                    'Для demo укажите --preset и при необходимости --json или --lang.')
+            reports = {name: run_preset(name, args.evidence)
+                       for name in ((args.preset,) if args.preset else PRESETS)}
+            if args.json:
+                print(json.dumps(reports[args.preset] if args.preset else reports, ensure_ascii=False, indent=2))
+            else:
+                print('\n\n'.join(f'{name}\n{status_text(report, args.lang)}' for name, report in reports.items()))
+            return reports[args.preset]['exitCode'] if args.preset else 0
         if args.command != 'audit':
             require('promise' not in args.rules, '--require promise применяется к audit.')
         if args.command in ('verify', 'serve'):

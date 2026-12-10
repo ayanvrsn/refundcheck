@@ -2,6 +2,17 @@
 
 A local test for Zcash integrations. Before deposit, it checks a signed Tidepool quote and warns whether the refund will be transparent. After cancellation, it finds the outbound refund from the order's deposit address and checks it against an independent Zcash Testnet node and, when available, the receiving wallet's record. A separate view compares recorded Tidepool and MAYAChain runs.
 
+## Install with Homebrew
+
+```sh
+brew install ayanvrsn/refundcheck/refundcheck
+refundcheck --version
+refundcheck demo
+refundcheck demo --preset refund-replay --json
+```
+
+Run any saved scenario without a browser or network. An individual preset preserves exit codes 0, 1 and 2.
+
 ## Can a private refund be promised?
 
 A wallet wants to tell the user, “If the swap fails, your funds will go back to a shielded address.” RefundCheck determines whether the wallet can make that promise before funds are sent.
