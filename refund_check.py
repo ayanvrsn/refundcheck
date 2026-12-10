@@ -12,8 +12,11 @@ import sys
 from urllib.parse import urlsplit
 
 from probes import maya_gate, tidepool_gate, tidepool_live as live
+from probes.refund_privacy import load_providers
 
+TOOL_VERSION = "1.1.0"
 ROOT = Path(__file__).resolve().parent
+PROVIDERS = ROOT / "providers.json"
 
 
 def load(directory, name):
@@ -26,11 +29,14 @@ def require(value, message):
 
 
 def signed(quote):
-    for node in (os.getenv("REFUND_NODE"), "/Applications/ChatGPT.app/Contents/Resources/node", shutil.which("node")):
+    for node in (os.getenv("REFUND_NODE"), shutil.which("node"), "/Applications/ChatGPT.app/Contents/Resources/node"):
         if not node or not Path(node).is_file():
             continue
-        result = subprocess.run([node, str(ROOT / "probes/verify_quote.mjs"), '-'], input=json.dumps(quote).encode(),
-                                capture_output=True, timeout=10)
+        try:
+            result = subprocess.run([node, str(ROOT / "probes/verify_quote.mjs"), '-'],
+                                    input=json.dumps(quote).encode(), capture_output=True, timeout=10)
+        except OSError:
+            continue
         if result.returncode < 0:
             continue
         require(result.returncode == 0, "Недействительная подпись котировки Tidepool")
@@ -97,13 +103,19 @@ def read_object(value):
     return value
 
 
-def run_check(payload, evidence, get=live.fetch, dry=live.dry_example):
+def run_check(payload, evidence, get=live.fetch, dry=live.dry_example, quote_capture=None):
     stage = payload.get('stage')
     rules = payload.get('requirements', [])
     require(isinstance(rules, list) and all(isinstance(x, str) and x in live.RULES for x in rules),
             'Неизвестная политика проверки.')
     if stage == 'preflight':
         source = payload.get('source')
+        provider = payload.get('provider') or 'tidepool-testnet'
+        if source == 'parameters':
+            address = payload.get('refundTo')
+            require(isinstance(address, str), 'Укажите адрес возврата.')
+            return live.preflight_parameters(address, provider, rules)
+        require(provider == 'tidepool-testnet', 'Подписанные котировки поддерживаются только для tidepool-testnet.')
         status = None
         if source == 'example':
             quote = dry(load(evidence / 'tidepool', 'quote'))
@@ -114,7 +126,10 @@ def run_check(payload, evidence, get=live.fetch, dry=live.dry_example):
             quote = read_object(payload.get('quote'))
         else:
             raise ValueError('Выберите источник котировки.')
-        return live.preflight(quote, signed, rules, status=status)
+        report = live.preflight(quote, signed, rules, status=status)
+        if quote_capture is not None:
+            quote_capture.append(quote)
+        return report
     if stage == 'refund':
         receipt = payload.get('receipt')
         if receipt is not None:
@@ -131,7 +146,14 @@ def saved_request(bundle):
 
 
 def status_text(report):
-    lines = [f"Tidepool · {report['stage']} · {report['decision'].upper()}"]
+    provider = report.get('provider')
+    label = load_providers(PROVIDERS)[provider]['label']['ru'] if provider else 'Tidepool Testnet'
+    lines = [f"{label} · {report['stage']} · {report['decision'].upper()}"]
+    if 'refundPrivacy' in report:
+        privacy = report['refundPrivacy']
+        verdicts = {'yes':'ДА','no':'НЕТ','unknown':'НЕ УСТАНОВЛЕНО','risk':'РИСК'}
+        lines.extend([f"Приватный возврат: {verdicts[privacy['canPromisePrivateRefund']]} ({privacy['code']})",
+                      privacy['userMessage']['ru']])
     for check in report['checks'].values():
         lines.append(f"{check['state'].upper():7} {check['test']} — {check['message']}")
     if report.get('notice'):
@@ -209,11 +231,14 @@ def serve(evidence, port):
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--version", action="version", version=f"RefundCheck {TOOL_VERSION}")
     parser.add_argument("command", choices=("verify","serve","preflight","audit"))
     parser.add_argument("--evidence", type=Path, default=ROOT/"evidence")
     parser.add_argument("--json", action="store_true")
     parser.add_argument("--port", type=int, default=4325)
     source = parser.add_mutually_exclusive_group()
+    source.add_argument('--refund-to', help='Адрес возврата для проверки параметров')
+    parser.add_argument('--provider', choices=tuple(load_providers(PROVIDERS)), default=None)
     source.add_argument('--quote', type=Path, help='Файл подписанной котировки (preflight)')
     source.add_argument('--deposit-address', help='Депозитный адрес заказа Tidepool Zcash testnet')
     source.add_argument('--dry-example', action='store_true', help='Свежая пробная подписанная котировка без депозита')
@@ -224,8 +249,10 @@ def main():
     parser.add_argument('--case', choices=('maya','tidepool'), help='Выбрать один записанный пример в verify')
     args = parser.parse_args()
     try:
+        if args.command != 'audit':
+            require('promise' not in args.rules, '--require promise применяется к audit.')
         if args.command in ('verify', 'serve'):
-            require(not any((args.quote, args.deposit_address, args.dry_example, args.replay, args.wallet, args.save)),
+            require(not any((args.quote, args.deposit_address, args.dry_example, args.replay, args.wallet, args.save, args.refund_to, args.provider)),
                     'Для проверки своего заказа выберите preflight или audit.')
         if args.command == 'serve':
             require(not (args.rules or args.case), 'Политика задаётся в форме на экране проверки.')
@@ -258,11 +285,12 @@ def main():
         receipt = read_object(json.loads(args.wallet.read_bytes())) if args.wallet else None
         if args.command == 'preflight':
             require(not(args.save or args.replay or args.wallet), '--save, --replay и --wallet применяются к audit.')
-            src = 'file' if args.quote else 'address' if args.deposit_address else 'example' if args.dry_example else None
+            src = 'parameters' if args.refund_to is not None else 'file' if args.quote else 'address' if args.deposit_address else 'example' if args.dry_example else None
             report = run_check({'stage':'preflight','requirements':args.rules,'source':src,'depositAddress':args.deposit_address,
+                                'provider':args.provider,'refundTo':args.refund_to,
                                 'quote':json.loads(args.quote.read_bytes()) if args.quote else None}, args.evidence)
         else:
-            require(not(args.quote or args.dry_example), 'audit принимает --deposit-address или --replay.')
+            require(not(args.quote or args.dry_example or args.refund_to is not None or args.provider), 'audit принимает --deposit-address или --replay.')
             address = args.deposit_address
             get = record_get
             if args.replay:

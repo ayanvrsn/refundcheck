@@ -1,31 +1,26 @@
 """Read-only order inspection and signed dry quotes for Tidepool's native Zcash testnet route."""
 from datetime import datetime, timedelta, timezone
 from decimal import Decimal, InvalidOperation
-from hashlib import sha256
 import json
+import os
+from pathlib import Path
 from urllib.error import HTTPError, URLError
 from urllib.parse import urlencode, urlsplit
 from urllib.request import Request, build_opener, HTTPRedirectHandler
 
+from . import refund_privacy, zcash_addr
 from .tidepool_gate import HASH, TAZ, refund_hash, confirmed_output, require
 
 BASE = 'https://www.usetidepool.tech'
 SCAN = 'https://api.testnet.cipherscan.app/api/tx/'
-B58 = '123456789ABCDEFGHJKLMNPQRSTUVWXYZabcdefghijkmnopqrstuvwxyz'
-RULES = ('shielded', 'provider-private', 'received')
+PROVIDERS_PATH = Path(__file__).resolve().parents[1] / 'providers.json'
+RULES = ('shielded', 'provider-private', 'received', 'promise')
+_SHIELDED_STATES = {'yes': 'pass', 'no': 'fail', 'risk': 'fail', 'unknown': 'unknown'}
 
 
 def transparent(address):
-    if not isinstance(address, str) or not address.startswith(('tm', 't2')) or not 32 <= len(address) <= 36:
-        return False
-    try:
-        value = 0
-        for char in address:
-            value = value * 58 + B58.index(char)
-        raw = value.to_bytes(26, 'big')
-    except (ValueError, OverflowError):
-        return False
-    return raw[:2] in (b'\x1d\x25', b'\x1c\xba') and sha256(sha256(raw[:-4]).digest()).digest()[:4] == raw[-4:]
+    info = zcash_addr.classify(address)
+    return info['valid'] and info['kind'] == 'transparent' and info['network'] == 'test'
 
 
 class NoRedirect(HTTPRedirectHandler):
@@ -34,6 +29,8 @@ class NoRedirect(HTTPRedirectHandler):
 
 
 def fetch(url, payload=None):
+    if os.getenv('REFUNDCHECK_OFFLINE') == '1':
+        raise ValueError('Сетевые запросы отключены (REFUNDCHECK_OFFLINE=1).')
     req = Request(url, None if payload is None else json.dumps(payload).encode(),
                   {'Content-Type': 'application/json', 'Accept': 'application/json', 'User-Agent': 'RefundCheck/1.0'})
     try:
@@ -74,7 +71,26 @@ def row(test, state, message):
     return {'test': test, 'state': state, 'message': message}
 
 
-def preflight(quote, verify, requirements=(), now=None, status=None):
+def _refund_privacy(refund_to, provider, providers):
+    if providers is None:
+        providers = refund_privacy.load_providers(PROVIDERS_PATH)
+    return refund_privacy.verdict(refund_to, provider, providers)
+
+
+def _shielded_check(privacy):
+    return row('Защищённое получение', _SHIELDED_STATES[privacy['canPromisePrivateRefund']],
+               privacy['userMessage']['ru'])
+
+
+def _pending_receipt():
+    return row('Получение подтверждено кошельком', 'unknown',
+               'Для этого нужна состоявшаяся возвратная транзакция и запись кошелька.')
+
+
+def preflight(quote, verify, requirements=(), now=None, status=None, provider='tidepool-testnet', providers=None):
+    requirements = tuple(requirements)
+    require(provider == 'tidepool-testnet', 'Подписанные котировки поддерживаются только для tidepool-testnet.')
+    require('promise' not in requirements, '--require promise применяется к audit.')
     verify(quote)
     req, terms = quote['quoteRequest'], quote['quote']
     require(req['originAsset'] == TAZ and req['refundType'] == 'ORIGIN_CHAIN' and req['depositType'] == 'ORIGIN_CHAIN',
@@ -88,18 +104,17 @@ def preflight(quote, verify, requirements=(), now=None, status=None):
     expired = expiry <= (now or datetime.now(timezone.utc))
     already_started = status is not None and status.get('status') != 'PENDING_DEPOSIT'
 
-    known = transparent(req['refundTo'])
+    privacy = _refund_privacy(req['refundTo'], provider, providers)
     results = {
-        'shielded': row('Защищённое получение', 'fail' if known else 'unknown',
-                        'Адрес возврата прозрачный. Адрес и сумма выхода будут открыты при возврате на него.'
-                        if known else 'Тип получателя не подтверждён адаптером. Выбор выхода неизвестен.'),
+        'shielded': _shielded_check(privacy),
         'provider-private': row('Условия скрыты в публичном ответе провайдера',
                                 'fail' if status is not None else 'unknown',
                                 'Публичный запрос статуса по депозитному адресу раскрывает refundTo и параметры котировки.'
                                 if status is not None else 'Котировка содержит адрес, но доступность публичного статуса не проверена.'),
-        'received': row('Получение подтверждено кошельком', 'unknown', 'Для этого нужна состоявшаяся возвратная транзакция и запись кошелька.')
+        'received': _pending_receipt()
     }
-    report = {'stage':'preflight', 'order':quote.get('correlationId'), 'dry':req['dry'], 'expired':expired,
+    report = {'stage':'preflight', 'source':'quote', 'provider':provider, 'refundPrivacy':privacy,
+              'order':quote.get('correlationId'), 'dry':req['dry'], 'expired':expired,
               'deadline':expiry.isoformat(), 'alreadyStarted':already_started, 'providerStatus':status.get('status') if status else None,
               'quoteAmountZats':int(terms['amountIn']), 'refundTo':req['refundTo'],
               'depositAddress':terms.get('depositAddress'), 'checks':results, 'signatureVerified':True}
@@ -109,6 +124,29 @@ def preflight(quote, verify, requirements=(), now=None, status=None):
         report['notice'] = 'Заказ уже обрабатывался. Здесь показаны условия исходной котировки.'
     elif req['dry']:
         report['notice'] = 'Свежий расчёт Tidepool без создания заказа или депозита.'
+    return evaluate(report, requirements)
+
+
+def preflight_parameters(refund_to, provider, requirements=(), providers=None):
+    requirements = tuple(requirements)
+    require('promise' not in requirements, '--require promise применяется к audit.')
+    privacy = _refund_privacy(refund_to, provider, providers)
+    report = {
+        'stage': 'preflight', 'source': 'parameters', 'provider': provider,
+        'order': None, 'dry': None, 'expired': False, 'alreadyStarted': False,
+        'deadline': None, 'providerStatus': None, 'quoteAmountZats': None,
+        'refundTo': refund_to, 'depositAddress': None, 'signatureVerified': False,
+        'notice': 'Проверены только параметры заказа. Подпись провайдера не проверялась.',
+        'checks': {
+            'shielded': _shielded_check(privacy),
+            'provider-private': row(
+                'Условия скрыты в публичном ответе провайдера', 'unknown',
+                'Публичность условий у провайдера не проверялась: проверены только параметры заказа.',
+            ),
+            'received': _pending_receipt(),
+        },
+        'refundPrivacy': privacy,
+    }
     return evaluate(report, requirements)
 
 
