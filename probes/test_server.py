@@ -34,9 +34,9 @@ class ServerTests(unittest.TestCase):
         finally:
             connection.close()
 
-    def post(self, payload, **headers):
+    def post(self, payload, path="/api/check", **headers):
         status, _, body = self.request(
-            'POST', '/api/check', json.dumps(payload).encode('utf-8'),
+            'POST', path, json.dumps(payload).encode('utf-8'),
             {'Content-Type': 'application/json', **headers},
         )
         return status, json.loads(body)
@@ -55,7 +55,7 @@ class ServerTests(unittest.TestCase):
         }
         for preset, code in expected.items():
             with self.subTest(preset=preset):
-                status, report = self.post({'preset': preset, 'stage': 'ignored', 'requirements': 'ignored'})
+                status, report = self.post({'preset': preset}, '/api/demo')
                 self.assertEqual(status, 200, report)
                 self.assertEqual(report['refundPrivacy']['code'], code)
                 if preset == 'refund-replay':
@@ -75,15 +75,34 @@ class ServerTests(unittest.TestCase):
         self.assertEqual(report['refundPrivacy']['code'], 'TRANSPARENT_ADDRESS')
         self.assertIs(report['signatureVerified'], False)
 
+    def test_api_does_not_substitute_demo_data_for_order_inputs(self):
+        for payload, error in (
+            ({'preset': 'transparent-quote'}, 'Для примеров используйте /api/demo.'),
+            ({'stage': 'preflight', 'source': 'example'}, 'Выберите источник котировки.'),
+            ({'stage': 'preflight', 'source': 'address'}, 'Введите прозрачный депозитный адрес'),
+            ({'stage': 'preflight', 'source': 'file'}, 'Ожидается объект JSON.'),
+            ({'stage': 'preflight', 'source': 'parameters', 'refundTo': ''}, 'Укажите адрес возврата.'),
+            ({'stage': 'refund'}, 'Введите прозрачный депозитный адрес'),
+        ):
+            with self.subTest(payload=payload):
+                status, report = self.post(payload)
+                self.assertEqual(status, 422, report)
+                self.assertIn(error, report['error'])
+
+    def test_demo_rejects_order_fields(self):
+        status, report = self.post({'preset': 'refund-replay', 'stage': 'refund'}, '/api/demo')
+        self.assertEqual(status, 422, report)
+        self.assertEqual(report['error'], 'Укажите только имя примера.')
+
     def test_unknown_preset(self):
-        self.assertEqual(self.post({'preset': 'invalid'}), (422, {'error': 'Неизвестный сценарий.'}))
+        self.assertEqual(self.post({'preset': 'invalid'}, '/api/demo'), (422, {'error': 'Неизвестный сценарий.'}))
 
     def test_external_origin(self):
-        status, _ = self.post({'preset': 'transparent-quote'}, Origin='http://evil.example')
+        status, _ = self.post({'preset': 'transparent-quote'}, '/api/demo', Origin='http://evil.example')
         self.assertEqual(status, 422)
 
     def test_cross_site(self):
-        status, _ = self.post({'preset': 'transparent-quote'}, **{'Sec-Fetch-Site': 'cross-site'})
+        status, _ = self.post({'preset': 'transparent-quote'}, '/api/demo', **{'Sec-Fetch-Site': 'cross-site'})
         self.assertEqual(status, 422)
 
     def test_request_exceeding_size_limit(self):

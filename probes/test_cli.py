@@ -23,7 +23,7 @@ class PreflightCLI(unittest.TestCase):
     def test_version(self):
         result = cli('--version')
         self.assertEqual(result.returncode, 0)
-        self.assertEqual(result.stdout.strip(), 'RefundCheck 1.1.2')
+        self.assertEqual(result.stdout.strip(), 'RefundCheck 1.1.3')
 
     def test_spec_matrix(self):
         fixtures = read('examples/fixtures/addresses.json')['addresses']
@@ -64,7 +64,6 @@ class PreflightCLI(unittest.TestCase):
             (('verify','--require','promise'),'--require promise применяется к audit.'),
             (('audit','--refund-to',ADDR),'audit принимает --deposit-address или --replay.'),
             (('preflight',),'Выберите источник котировки.'),
-            (('preflight','--dry-example','--provider','maya-mainnet'),'Подписанные котировки поддерживаются только для tidepool-testnet.'),
             (('preflight','--refund-to',ADDR,'--require','promise'),'--require promise применяется к audit.'),
         ]
         for args, message in rows:
@@ -72,6 +71,18 @@ class PreflightCLI(unittest.TestCase):
                 result = cli(*args)
                 self.assertEqual(result.returncode, 2, result.stderr)
                 self.assertEqual(result.stderr.strip(), 'Проверка не пройдена: '+message)
+
+    def test_order_checks_do_not_load_demo_data(self):
+        for args, error in (
+            (('preflight', '--dry-example'), 'unrecognized arguments'),
+            (('preflight', '--preset', 'transparent-quote'), '--preset применяется к demo.'),
+            (('audit',), 'Укажите --deposit-address, --replay или --promise.'),
+        ):
+            with self.subTest(args=args):
+                result = cli(*args)
+                self.assertEqual(result.returncode, 2)
+                self.assertIn(error, result.stderr)
+                self.assertEqual(result.stdout, '')
 
     def test_original_workflow(self):
         self.assertEqual(cli('verify').returncode, 0)
@@ -112,7 +123,6 @@ class PromiseCLI(unittest.TestCase):
             (('audit','--promise-out','x'),'audit принимает --deposit-address или --replay.'),
             (('audit','--provider','maya-mainnet'),'audit принимает --deposit-address или --replay.'),
             (('preflight','--promise','x'),'--promise применяется к audit.'),
-            (('preflight','--dry-example','--promise-out','x'),'Обещание по пробной котировке не создаётся: у неё нет заказа.'),
         ]
         for args, message in rows:
             with self.subTest(args=args):
@@ -139,7 +149,7 @@ class FocusedHelpTests(unittest.TestCase):
     def test_help_for_each_command(self):
         for command, option, unrelated in (
             ('preflight', '--promise-out', '--wallet'),
-            ('audit', '--wallet', '--dry-example'),
+            ('audit', '--wallet', '--quote'),
             ('demo', '--preset', '--deposit-address'),
         ):
             with self.subTest(command=command):

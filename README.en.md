@@ -105,7 +105,7 @@ Tidepool rejected the UA in a dry quote. S3 uses MAYAChain mainnet and runs with
 
 You need Python 3.9+ and Node.js 18+ for Ed25519. No packages are required. From the project directory, run `python3 refund_check.py serve` and open [RefundCheck](http://127.0.0.1:4325/).
 
-1. Keep the default pre-deposit stage, the new Tidepool dry quote source, and the shielded refund requirement. Select **Проверить** (Check). The app requests a new signed estimate with public test addresses. The transparent refund address yields a negative result for the shielded requirement. The dry quote runs without creating an order.
+1. In **Check order**, select a source and enter your deposit or refund address, or upload your signed quote. For a ready-made offline walkthrough, open **Examples** and select a scenario.
 2. For your own order, select the deposit address source and paste the public `quote.depositAddress` assigned by Tidepool. You can also upload a signed JSON response from `/v0/quote`. A quote file can be checked offline. Public API disclosures are checked separately from the file.
 3. After the refund, select the post-swap stage and use the same deposit address. RefundCheck reads the amount from the provider's terminal status, checks the original deposits, and verifies the outgoing Zcash transaction identified by the provider against the amount and address of the confirmed output. Without a wallet file, receipt stays undetermined.
 4. Add a local `gettransaction REFUND_TXID` export from zecd or a `zcash-wallet-observation/v1` receipt. The check uses the txid, matching blockhash, confirmations, and receive entry with the address, output index, and amount. The export stays local to RefundCheck. Ownership of the private key requires separate evidence.
@@ -115,8 +115,8 @@ You need Python 3.9+ and Node.js 18+ for Ed25519. No packages are required. From
 ## CLI and release checks
 
 ```sh
-# Requires the internet. The transparent test route should exit 1.
-python3 refund_check.py preflight --dry-example --require shielded
+# Offline example. The transparent test route exits 1.
+python3 refund_check.py demo --preset transparent-quote
 
 # Any supported signed quote or existing order
 python3 refund_check.py preflight --quote quote.json --require shielded

@@ -91,13 +91,6 @@ dd { margin: 0; text-align: right; font-variant-numeric: tabular-nums; }
 <main>
   <section id="workbench">
     <div class="hero"><h1>Проверка возврата Zcash</h1><p class="intro">До отправки денег проверьте, куда обменник собирается их вернуть. После отмены сверьте его ответ с блокчейном и своим кошельком.</p></div>
-    <section class="presets" aria-labelledby="presets-title">
-      <h2 id="presets-title">Сценарии</h2>
-      <button type="button" data-preset="transparent-quote">Прозрачный адрес в котировке</button>
-      <button type="button" data-preset="refund-replay">Возврат после отмены</button>
-      <button type="button" data-preset="multi-receiver-ua">Адрес с несколькими получателями</button>
-      <button type="button" data-preset="maya-sapling">Sapling-возврат MAYA</button>
-    </section>
     <div class="workgrid"><form id="form" class="box labform"><h2 id="form-provider">Tidepool · Zcash Testnet</h2>
       <label>Когда проверяем<select id="stage"><option value="preflight">До депозита · проверить котировку</option><option value="refund">После обмена · проверить возврат</option></select></label>
       <label id="provider-label">Провайдер<select id="provider">
@@ -106,10 +99,9 @@ dd { margin: 0; text-align: right; font-variant-numeric: tabular-nums; }
         <option value="maya-mainnet">MAYAChain mainnet</option>
       </select></label>
       <p id="provider-hint" class="help">Подписанные котировки есть только у Tidepool Testnet.</p>
-      <label id="source-label">Источник<select id="source"><option value="example">Новая пробная котировка Tidepool</option><option value="address">Мой заказ по депозитному адресу</option><option value="file">Моя подписанная котировка (JSON)</option><option value="parameters">Адрес возврата (параметры заказа)</option></select></label>
-      <p id="dry-hint" class="help">По нажатию запрашивается новый dry quote с публичными тестовыми адресами примера. Депозит и перевод не создаются.</p>
+      <label id="source-label">Источник<select id="source"><option value="address">Мой заказ по депозитному адресу</option><option value="file">Моя подписанная котировка (JSON)</option><option value="parameters">Адрес возврата (параметры заказа)</option></select></label>
       <label id="refund-to-label" hidden>Адрес возврата<input id="refund-to" autocomplete="off" spellcheck="false" placeholder="t…, z…, u…"></label>
-      <label id="address-label" hidden>Депозитный адрес заказа<input id="order-address" placeholder="tm… или t2…" autocomplete="off" spellcheck="false"></label>
+      <label id="address-label">Депозитный адрес заказа<input id="order-address" required placeholder="tm… или t2…" autocomplete="off" spellcheck="false"></label>
       <label id="quote-label" hidden>Подписанный ответ Tidepool<input id="quote-file" type="file" accept=".json,application/json"></label>
       <label id="receipt-label" hidden>Квитанция кошелька · необязательно<input id="receipt-file" type="file" accept=".json,application/json"><small class="help">JSON gettransaction или локальная квитанция RefundCheck. Файл обрабатывается на вашем компьютере.</small></label>
       <label class="check" id="make-promise-label" hidden><input id="make-promise" type="checkbox"> Сформировать обещание</label>
@@ -119,10 +111,18 @@ dd { margin: 0; text-align: right; font-variant-numeric: tabular-nums; }
         <label class="check" id="require-receipt" hidden><input type="checkbox" value="received"> Кошелёк должен подтвердить получение</label>
       </fieldset><button type="submit" class="primary" id="run-check">Проверить</button>
     </form>
-    <section class="report" aria-live="polite" id="live-result"><h2>Результат</h2><p class="help">Выберите источник и нажмите «Проверить».</p></section></div>
+    <section class="report" aria-live="polite" id="live-result"><h2>Результат</h2><p class="help">Введите данные своего заказа и нажмите «Проверить».</p></section></div>
     <p class="footer-note">Проверки доступны через CLI с кодом выхода для CI. Обмены с реальными средствами не выполняются.</p>
   </section>
   <section id="examples" hidden>
+    <section class="presets" aria-labelledby="presets-title">
+      <h2 id="presets-title">Офлайн-демо</h2>
+      <button type="button" data-preset="transparent-quote">Прозрачный адрес в котировке</button>
+      <button type="button" data-preset="refund-replay">Возврат после отмены</button>
+      <button type="button" data-preset="multi-receiver-ua">Адрес с несколькими получателями</button>
+      <button type="button" data-preset="maya-sapling">Sapling-возврат MAYA</button>
+    </section>
+    <section class="report" aria-live="polite" id="demo-result" hidden></section>
   <div class="examples-head"><h1>Два проверенных возврата</h1><button type="button" id="refresh">Обновить</button></div>
   <p class="intro">Два возврата ZEC. Сравнение показывает, что можно проверить у провайдера, в блокчейне и в кошельке получателя.</p>
   <p id="status" role="status" aria-live="polite"></p>
@@ -264,11 +264,11 @@ async function load() {
 
 refresh.addEventListener('click', load);
 const control = id => document.getElementById(id);
-const resultBox = control('live-result');
+const orderCheck = {path: '/api/check', output: control('live-result'), serial: 0};
+const demoCheck = {path: '/api/demo', output: control('demo-result'), serial: 0};
 const stage = control('stage');
 const source = control('source');
 const provider = control('provider');
-let requestNo = 0;
 
 function choosePage(showExamples) {
   control('workbench').hidden = showExamples;
@@ -295,7 +295,6 @@ function syncFields() {
   }
   if (!after && !parameters) provider.value = 'tidepool-testnet';
   control('form-provider').textContent = parameters ? provider.selectedOptions[0].textContent : 'Tidepool · Zcash Testnet';
-  control('dry-hint').hidden = after || source.value !== 'example';
   control('address-label').hidden = !after && source.value !== 'address';
   control('order-address').required = !control('address-label').hidden;
   control('quote-label').hidden = after || source.value !== 'file';
@@ -303,8 +302,9 @@ function syncFields() {
   control('receipt-label').hidden = control('require-receipt').hidden = !after;
 }
 function clearReport() {
-  requestNo++;
+  orderCheck.serial++;
   control('run-check').disabled = false;
+  const resultBox = orderCheck.output;
   resultBox.replaceChildren();
   add(resultBox,'h2','Результат'); add(resultBox,'p','Нажмите «Проверить» для текущих условий.','help');
 }
@@ -320,7 +320,7 @@ async function fileJSON(field) {
   if (file.size > 180000) throw Error('Файл превышает 180 КБ.');
   return JSON.parse(await file.text());
 }
-function paintPrivacy(privacy) {
+function paintPrivacy(privacy, resultBox) {
   const verdict = privacy.canPromisePrivateRefund;
   const headings = {
     yes: 'Да — можно обещать приватный возврат',
@@ -367,9 +367,9 @@ function paintPrivacy(privacy) {
   }
 }
 
-function paintReport(report) {
+function paintReport(report, resultBox) {
   resultBox.replaceChildren();
-  if (report.refundPrivacy) paintPrivacy(report.refundPrivacy);
+  if (report.refundPrivacy) paintPrivacy(report.refundPrivacy, resultBox);
   const names={pass:'Требования выполнены',fail:'Требование нарушено',unknown:'Недостаточно данных',observed:'Результаты проверки'};
   add(resultBox,'h2',names[report.decision] || 'Результаты');
   const meta = report.source === 'parameters' ? 'Параметры заказа · подпись не проверялась' :
@@ -415,34 +415,47 @@ async function formRequest() {
   if (data.stage === 'preflight') {
     data.provider = provider.value;
     if (!control('make-promise-label').hidden && control('make-promise').checked) data.makePromise = true;
-    if (data.source === 'parameters') data.refundTo = control('refund-to').value;
+    if (data.source === 'parameters') data.refundTo = control('refund-to').value.trim();
     if (data.source === 'file') data.quote = await fileJSON('quote-file');
   }
   if (data.stage === 'refund') data.receipt = await fileJSON('receipt-file');
   return data;
 }
 
-async function checkRequest(getRequest) {
-  const serial=++requestNo;
-  control('run-check').disabled=true;
-  resultBox.replaceChildren(); add(resultBox,'p','Проверяем данные…');
-  try{
+async function checkRequest(check, getRequest, button) {
+  const serial = ++check.serial;
+  const output = check.output;
+  if (button) button.disabled = true;
+  output.hidden = false;
+  output.replaceChildren();
+  add(output, 'p', 'Проверяем данные…');
+  try {
     const data = await getRequest();
-    if (serial !== requestNo) return;
-    const resp=await fetch('/api/check',{method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify(data)});
-    const report=await resp.json(); if(serial!==requestNo)return;
-    if(!resp.ok) throw Error(report.error||'Не удалось проверить заказ.');
-    paintReport(report);
-  }catch(error){if(serial===requestNo){resultBox.replaceChildren();add(resultBox,'h2','Проверка не завершена');add(resultBox,'p',error.message);}}
-  finally{if(serial===requestNo)control('run-check').disabled=false;}
+    if (serial !== check.serial) return;
+    const response = await fetch(check.path, {
+      method: 'POST', headers: {'content-type': 'application/json'}, body: JSON.stringify(data),
+    });
+    const report = await response.json();
+    if (serial !== check.serial) return;
+    if (!response.ok) throw Error(report.error || 'Не удалось выполнить проверку.');
+    paintReport(report, output);
+  } catch (error) {
+    if (serial === check.serial) {
+      output.replaceChildren();
+      add(output, 'h2', 'Проверка не завершена');
+      add(output, 'p', error.message);
+    }
+  } finally {
+    if (button && serial === check.serial) button.disabled = false;
+  }
 }
 
 control('form').onsubmit = event => {
   event.preventDefault();
-  checkRequest(formRequest);
+  checkRequest(orderCheck, formRequest, control('run-check'));
 };
 for (const button of document.querySelectorAll('[data-preset]')) {
-  button.addEventListener('click', () => checkRequest(() => ({preset: button.dataset.preset})));
+  button.addEventListener('click', () => checkRequest(demoCheck, () => ({preset: button.dataset.preset})));
 }
 </script>
 </body>

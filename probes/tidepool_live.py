@@ -1,5 +1,5 @@
-"""Read-only order inspection and signed dry quotes for Tidepool's native Zcash testnet route."""
-from datetime import datetime, timedelta, timezone
+"""Read-only order inspection and signed quote verification for Tidepool's native Zcash testnet route."""
+from datetime import datetime, timezone
 from decimal import Decimal, InvalidOperation
 import json
 import os
@@ -29,11 +29,10 @@ class NoRedirect(HTTPRedirectHandler):
         return None
 
 
-def fetch(url, payload=None):
+def fetch(url):
     if os.getenv('REFUNDCHECK_OFFLINE') == '1':
         raise ValueError('Сетевые запросы отключены (REFUNDCHECK_OFFLINE=1).')
-    req = Request(url, None if payload is None else json.dumps(payload).encode(),
-                  {'Content-Type': 'application/json', 'Accept': 'application/json', 'User-Agent': 'RefundCheck/1.0'})
+    req = Request(url, headers={'Accept': 'application/json', 'User-Agent': 'RefundCheck/1.0'})
     try:
         with build_opener(NoRedirect()).open(req, timeout=12) as response:
             blob = response.read(2_000_001)
@@ -56,16 +55,6 @@ def status_for(address, get=fetch):
     require(quote.get('correlationId') and quote['correlationId'] == response.get('correlationId'),
             'Идентификаторы статуса и заказа расходятся.')
     return response
-
-
-def dry_example(example):
-    # Uses public fixture addresses only. This endpoint never accepts a funding request.
-    request = {**example['quoteRequest'], 'dry': True, 'deadline':
-               (datetime.now(timezone.utc) + timedelta(minutes=12)).isoformat(timespec='seconds')}
-    result = fetch(BASE + '/v0/quote', request)
-    require(all(result['quoteRequest'].get(k) == v for k, v in request.items() if k != 'deadline'),
-            'Ответ отличается от запрошенной пробной котировки.')
-    return result
 
 
 def row(test, state, message):
@@ -124,7 +113,7 @@ def preflight(quote, verify, requirements=(), now=None, status=None, provider='t
     elif already_started:
         report['notice'] = 'Заказ уже обрабатывался. Здесь показаны условия исходной котировки.'
     elif req['dry']:
-        report['notice'] = 'Свежий расчёт Tidepool без создания заказа или депозита.'
+        report['notice'] = 'Пробная котировка Tidepool без создания заказа или депозита.'
     return evaluate(report, requirements)
 
 
