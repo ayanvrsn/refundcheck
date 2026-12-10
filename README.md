@@ -2,6 +2,92 @@
 
 Локальный тест для интеграций Zcash. До депозита проверяет подписанную котировку Tidepool и предупреждает, будет ли возврат прозрачным. После отмены находит исходящий возврат по депозитному адресу заказа, сверяет его с независимым узлом Zcash Testnet и, при наличии, с записью получающего кошелька. Отдельный экран сравнивает контрольные прогоны Tidepool и MAYAChain.
 
+## Можно ли обещать приватный возврат
+
+Кошелёк хочет показать пользователю «Если обмен не состоится, средства вернутся на защищённый адрес». RefundCheck проверяет, можно ли дать это обещание до отправки денег.
+
+| Сценарий | Ожидаемый результат | Команда CLI |
+|---|---|---|
+| S1. Прозрачный адрес в подписанной котировке Tidepool | `no` · `TRANSPARENT_ADDRESS` | `python3 refund_check.py preflight --quote examples/new-unfunded-quote.json --require shielded --json` |
+| S2. Возврат после отмены, с квитанцией и обещанием | Вернулись 0,004 TAZ. Кошелёк подтвердил получение. В блокчейне видны адрес и сумма выхода. `PROMISE_WARNING_CONFIRMED` | `python3 refund_check.py audit --replay examples/tidepool-audit.json --wallet evidence/tidepool/wallet-receipt.json --promise examples/tidepool-promise.json --require received --require promise --json` |
+| S3. UA с несколькими получателями | `unknown` · `UA_RECEIVER_CHOICE_UNKNOWN` | `python3 refund_check.py preflight --provider maya-mainnet --refund-to "$(python3 -c 'import json; print(json.load(open("examples/fixtures/addresses.json"))["addresses"]["ua-main-t-s-o"])')" --require shielded --json` |
+| S4. Sapling-возврат MAYA в regtest | `yes` · `SHIELDED_SUPPORTED` | `python3 refund_check.py preflight --provider maya-regtest --refund-to "$(python3 -c 'import json; print(json.load(open("evidence/maya/order.json"))["destination"])')" --require shielded --json` |
+
+| Вердикт | Действие кошелька | Код выхода с `--require shielded` |
+|---|---|---|
+| `yes` | Можно показать обещание приватного возврата с этой оговоркой. Окончательно его подтвердит audit после транзакции. | 0 |
+| `no` | Не показывайте обещание приватного возврата. Предупредите пользователя или остановите операцию, если он выбрал приватный возврат. | 1 |
+| `unknown` | Не показывайте обещание приватного возврата. Покажите нейтральное предупреждение и проверьте возврат командой audit после транзакции. | 2 |
+| `risk` | Остановите операцию: смените адрес возврата или провайдера. | 1 |
+
+```sh
+python3 refund_check.py preflight --quote quote.json --require shielded --json --promise-out promise.json
+# 0 — можно обещать; 1 — нельзя (предупредить или остановить); 2 — не установлено
+```
+
+Объект `refundPrivacy` из отчёта S1.
+
+```json
+{
+  "schema": "refundcheck/refund-privacy/v1",
+  "canPromisePrivateRefund": "no",
+  "code": "TRANSPARENT_ADDRESS",
+  "provider": {
+    "id": "tidepool-testnet",
+    "label": "Tidepool Testnet",
+    "network": "test"
+  },
+  "refundTo": "tmCUcKPic7uE55G5mdFvnBR4bcMdNX1xk5x",
+  "address": {
+    "input": "tmCUcKPic7uE55G5mdFvnBR4bcMdNX1xk5x",
+    "valid": true,
+    "error": null,
+    "kind": "transparent",
+    "network": "test",
+    "alsoValidOn": [
+      "regtest"
+    ],
+    "receivers": [
+      {
+        "type": "p2pkh",
+        "typecode": 0
+      }
+    ],
+    "hasTransparent": true,
+    "hasShielded": false,
+    "shieldedTypes": [],
+    "hasUnknownReceivers": false,
+    "metadataTypecodes": [],
+    "mustUnderstandTypecodes": []
+  },
+  "basis": [
+    {
+      "pool": "transparent",
+      "level": "verified-own-run",
+      "evidence": [
+        "evidence/tidepool/observer-refund.json",
+        "evidence/tidepool/wallet-receipt.json"
+      ]
+    }
+  ],
+  "userMessage": {
+    "ru": "В этом заказе Tidepool Testnet указан прозрачный адрес возврата. Если произойдёт возврат, адрес и сумма выхода будут видны в блокчейне.",
+    "en": "This Tidepool Testnet order uses a transparent refund address. If a refund happens, the output address and amount will be visible on-chain."
+  },
+  "developerHint": {
+    "ru": "Не показывайте обещание приватного возврата. Предупредите пользователя или остановите операцию, если он выбрал приватный возврат.",
+    "en": "Do not show a private-refund promise. Warn the user, or stop if they chose a private refund."
+  },
+  "finalAnswerAfterRefund": false
+}
+```
+
+Тип адреса не даёт ответа сам по себе. Вердикт учитывает получателей адреса возврата и подтверждённые возможности выбранного провайдера, записанные вместе с доказательствами в [реестре провайдеров](providers.json).
+
+**Ограничения.** На Tidepool проверен только прозрачный возврат. Основания для `yes` у MAYAChain зависят от сети. Для regtest это собственный прогон на v1.129.0, для mainnet — публичная историческая запись. Для UA с несколькими получателями без документированной политики выбора окончательный ответ возможен только после возврата. Файл [примера обещания](examples/tidepool-promise.json) создан задним числом по сохранённой котировке для демонстрации проверки.
+
+Tidepool отклонил UA в пробной котировке. S3 использует MAYAChain mainnet и не требует создания заказа. [Пробные запросы](evidence/tidepool/refund-address-probe.json)
+
 ## Проверить за пять минут
 
 Требуются Python 3.9+ и Node.js 18+ для Ed25519. Установка пакетов не нужна. Из каталога проекта запустите `python3 refund_check.py serve` и откройте [RefundCheck](http://127.0.0.1:4325/).
@@ -30,13 +116,18 @@ python3 refund_check.py audit --deposit-address tmDJcnTm2yF3nmMVSADcvKzeGFpjY952
 # Повтор без сети, с проверкой подписи и связей между источниками
 python3 refund_check.py audit --replay run.json --wallet evidence/tidepool/wallet-receipt.json --require received
 python3 refund_check.py verify --case maya --require shielded --require received
+
+# Проверка параметров и сверка обещания по сохранённым данным
+python3 refund_check.py preflight --provider maya-mainnet --refund-to "$(python3 -c 'import json; print(json.load(open("examples/fixtures/addresses.json"))["addresses"]["ua-main-t-s-o"])')" --require shielded --json
+python3 refund_check.py preflight --provider maya-regtest --refund-to "$(python3 -c 'import json; print(json.load(open("evidence/maya/order.json"))["destination"])')" --require shielded --json
+python3 refund_check.py audit --replay examples/tidepool-audit.json --wallet evidence/tidepool/wallet-receipt.json --promise examples/tidepool-promise.json --require received --require promise --json
 ```
 
 Ключ `--require` можно задать несколько раз. `shielded` проверяет тип ожидаемого или фактического возвратного выхода. `provider-private` оценивает раскрытие адреса или условий в проверенном публичном ответе провайдера. `received` требует совпадающую запись получателя. Коды выхода: **0** — все выбранные требования выполнены (без требований — информационный отчёт), **1** — выявлено нарушение, **2** — не хватает данных, ошибочен ввод или недоступен источник. При нарушении одного и неопределённости другого требования приоритет имеет код 1. В JSON каждый результат остаётся отдельным. Для просроченной котировки отчёт показывает исторические условия.
 
 `--save` создаёт отдельный новый файл с публичными ответами; локальную квитанцию передают при повторе отдельно. [Готовый workflow GitHub Actions](.github/workflows/refund-policy.yml) рассчитан на размещение этого каталога в корне репозитория. На push/PR проверяются снимки двух возвратов, получение в Sapling для маршрута MAYA, совпадение кошелька для Tidepool и обязательное отклонение прозрачного маршрута при политике `shielded`. CI не создаёт обменов и работает с сохранёнными данными.
 
-**Область поддержки.** Живой адаптер — Tidepool, нативный TAZ с депозитом и возвратом на исходной цепочке. Для MAYA доступен сохранённый подтверждённый пример. Для неподдержанного типа адреса подписанная котировка не получит положительного заключения о защищённости. Для статуса SUCCESS возврат излишка не считается отменой. Если API не указывает однозначный нативный исходящий txid или независимый узел его ещё не подтвердил, проверка остаётся незавершённой. Источник статуса и наблюдатель узнают запрошенные публичные идентификаторы; условия в публичном ответе может прочитать обладатель депозитного адреса. Ключи, recovery phrase и viewing key не нужны.
+**Область поддержки.** Живой адаптер — Tidepool, нативный TAZ с депозитом и возвратом на исходной цепочке. Для MAYA доступен сохранённый подтверждённый пример. Для неподдержанного типа адреса подписанная котировка не получит положительного заключения о защищённости. Для статуса SUCCESS возврат излишка не считается отменой. Если API не указывает однозначный нативный исходящий txid или независимый узел его ещё не подтвердил, проверка остаётся незавершённой. Источник статуса и наблюдатель узнают запрошенные публичные идентификаторы; условия в публичном ответе может прочитать обладатель депозитного адреса. Ключи, recovery phrase и viewing key не нужны. Режим `--refund-to` оценивает переданный адрес и выбранного провайдера без проверки подписи котировки.
 
 **Приёмка новой интеграции.** Помимо завершённого заказа на 500 000 затоши проверен [отдельный подписанный заказ](examples/new-unfunded-quote.json) на 475 000 затоши. В момент проверки провайдер сообщал PENDING_DEPOSIT. Инструмент определил несовместимость с требованием защищённого возврата до отправки средств. Новый полный денежный цикл по этому заказу не запускался.
 

@@ -5,24 +5,38 @@ permissions:
 jobs:
   refund-check:
     runs-on: ubuntu-latest
+    strategy:
+      matrix:
+        python-version: ['3.9', '3.12']
+    env:
+      REFUNDCHECK_OFFLINE: '1'
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-python@v5
         with:
-          python-version: '3.12'
+          python-version: ${{ matrix.python-version }}
       - uses: actions/setup-node@v4
         with:
           node-version: '22'
-      - name: Verify both captures and failure cases
-        run: |
-          python3 -m unittest discover -s probes
-          python3 refund_check.py verify
+      - name: Evidence checksums
+        run: sha256sum -c SHA256SUMS
+      - name: Unit tests
+        run: python3 -B -m unittest discover -s probes -v
+      - name: Verify both recorded refunds
+        run: python3 refund_check.py verify
       - name: Require shielded receipt for the MAYA test route
         run: python3 refund_check.py verify --case maya --require shielded --require received
-      - name: Require a wallet-confirmed receipt for Tidepool
-        run: python3 refund_check.py audit --replay examples/tidepool-audit.json --wallet evidence/tidepool/wallet-receipt.json --require received
+      - name: Tidepool replay with wallet receipt and pre-deposit promise
+        run: python3 refund_check.py audit --replay examples/tidepool-audit.json --wallet evidence/tidepool/wallet-receipt.json --promise examples/tidepool-promise.json --require received --require promise
       - name: Transparent quote must never pass a shielded-only policy
         run: |
           status=0
           python3 refund_check.py preflight --quote examples/new-unfunded-quote.json --require shielded || status=$?
           test "$status" -eq 1
+      - name: Sapling address on a provider with a verified Sapling refund passes
+        run: python3 refund_check.py preflight --provider maya-regtest --refund-to zregtestsapling1zy0jm0y84m6ge5f28h6ptqsgyxhjsnkdrlq7s7wj3pgx58l4mp6vwwep7ym2kqpe9w8pvycpjjh --require shielded
+      - name: Multi-receiver UA cannot be promised from a quote alone
+        run: |
+          status=0
+          python3 refund_check.py preflight --provider maya-mainnet --refund-to u1pg2aaph7jp8rpf6yhsza25722sg5fcn3vaca6ze27hqjw7jvvhhuxkpcg0ge9xh6drsgdkda8qjq5chpehkcpxf87rnjryjqwymdheptpvnljqqrjqzjwkc2ma6hcq666kgwfytxwac8eyex6ndgr6ezte66706e3vaqrd25dzvzkc69kw0jgywtd0cmq52q5lkw6uh7hyvzjse8ksx --require shielded || status=$?
+          test "$status" -eq 2
