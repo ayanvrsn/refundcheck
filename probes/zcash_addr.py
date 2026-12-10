@@ -11,6 +11,17 @@ _BECH32M = 0x2BC830A3
 _BECH32_GENERATORS = (0x3B6A57B2, 0x26508E6D, 0x1EA119FA, 0x3D4233DD, 0x2A1462B3)
 
 _UA_NETWORKS = {"u": "main", "utest": "test", "uregtest": "regtest"}
+_SAPLING_NETWORKS = {"zs": "main", "ztestsapling": "test", "zregtestsapling": "regtest"}
+_TEX_NETWORKS = {"tex": "main", "textest": "test"}
+_TRANSPARENT_PREFIXES = {
+    ("p2pkh", "main"): b"\x1c\xb8",
+    ("p2sh", "main"): b"\x1c\xbd",
+    ("p2pkh", "test"): b"\x1d\x25",
+    ("p2sh", "test"): b"\x1c\xba",
+}
+_TRANSPARENT_TYPES = {prefix: entry for entry, prefix in _TRANSPARENT_PREFIXES.items()}
+_SPROUT_NETWORKS = {b"\x16\x9a": "main", b"\x16\xb6": "test"}
+_BASE58_PREFIXES = ("t1", "t3", "tm", "t2", "zc", "zt")
 _RECEIVER_TYPES = {0: "p2pkh", 1: "p2sh", 2: "sapling", 3: "orchard"}
 _RECEIVER_LENGTHS = {0: 20, 1: 20, 2: 43, 3: 43}
 _COMPACT_SIZES = {0xFD: (2, 0xFD), 0xFE: (4, 0x10000), 0xFF: (8, 0x100000000)}
@@ -237,7 +248,7 @@ def _decode_unified(hrp, payload):
 
 def _empty_result(address):
     return {
-        "input": str.__getitem__(address, slice(120)) if isinstance(address, str) else "",
+        "input": address[:120] if address is not None else "",
         "valid": False,
         "error": None,
         "kind": "unknown",
@@ -263,17 +274,91 @@ def _mark_valid(result, kind, network, receiver_codes, also_valid_on=()):
         valid=True, kind=kind, network=network, receivers=receivers,
         alsoValidOn=list(also_valid_on),
         hasTransparent=any(item["typecode"] in (0, 1) for item in receivers),
-        hasShielded=bool(shielded_types), shieldedTypes=shielded_types,
+        hasShielded=kind == "sprout" or bool(shielded_types), shieldedTypes=shielded_types,
         hasUnknownReceivers=any(item["type"] == "unknown" for item in receivers),
     )
 
 
+def _encode_receiver(raw, length, network, networks, variant):
+    if len(raw) != length:
+        raise ValueError("bad receiver length")
+    for hrp, candidate in networks.items():
+        if candidate == network:
+            return _bech32_encode(hrp, raw, variant)
+    raise ValueError("unsupported network")
+
+
+def encode_sapling(raw43, network) -> str:
+    return _encode_receiver(raw43, 43, network, _SAPLING_NETWORKS, _BECH32)
+
+
+def encode_transparent(kind, hash20, network) -> str:
+    if len(hash20) != 20:
+        raise ValueError("bad receiver length")
+    if network == "regtest":
+        network = "test"
+    prefix = _TRANSPARENT_PREFIXES.get((kind, network))
+    if prefix is None:
+        raise ValueError("unsupported receiver or network")
+    return _base58check_encode(prefix + hash20)
+
+
+def encode_tex(hash20, network) -> str:
+    return _encode_receiver(hash20, 20, network, _TEX_NETWORKS, _BECH32M)
+
+
+def _classify_base58(address, result):
+    payload = _base58check_decode(address)
+    prefix = payload[:2]
+    if prefix in _TRANSPARENT_TYPES:
+        kind, network = _TRANSPARENT_TYPES[prefix]
+        if len(payload) != 22:
+            raise ValueError("bad address length")
+        code = 0 if kind == "p2pkh" else 1
+        address_kind, codes = "transparent", (code,)
+    elif prefix in _SPROUT_NETWORKS:
+        if len(payload) != 66:
+            raise ValueError("bad address length")
+        network = _SPROUT_NETWORKS[prefix]
+        address_kind, codes = "sprout", ()
+    else:
+        raise ValueError("unknown prefix")
+    also_valid_on = ("regtest",) if network == "test" else ()
+    _mark_valid(result, address_kind, network, codes, also_valid_on)
+
+
+def _classify_bech32(address, result):
+    hrp, payload, variant = _bech32_decode(address)
+    if hrp in _SAPLING_NETWORKS:
+        if variant != _BECH32:
+            raise ValueError("bad checksum variant")
+        if len(payload) != 43:
+            raise ValueError("bad receiver length")
+        _mark_valid(result, "sapling", _SAPLING_NETWORKS[hrp], (2,))
+        return
+
+    if hrp not in _UA_NETWORKS and hrp not in _TEX_NETWORKS:
+        raise ValueError("unsupported hrp")
+    if variant != _BECH32M:
+        raise ValueError("bad checksum variant")
+    if hrp in _TEX_NETWORKS:
+        if len(payload) != 20:
+            raise ValueError("bad receiver length")
+        _mark_valid(result, "tex", _TEX_NETWORKS[hrp], (0,))
+        return
+
+    items = _decode_unified(hrp, payload)
+    receivers = [code for code in items if not 0xC0 <= code <= 0xDF]
+    _mark_valid(result, "unified", _UA_NETWORKS[hrp], receivers)
+    result["metadataTypecodes"] = [code for code in items if 0xC0 <= code <= 0xDF]
+
+
 def classify(address) -> dict:
+    address = str.__str__(address) if issubclass(type(address), str) else None
     result = _empty_result(address)
-    if not isinstance(address, str):
+    if address is None:
         result["error"] = "not a string"
         return result
-    address = str.__str__(address)
     if len(address) > 1024:
         result["error"] = "too long"
         return result
@@ -282,14 +367,11 @@ def classify(address) -> dict:
         return result
 
     try:
-        hrp, payload, variant = _bech32_decode(address)
-        if hrp not in _UA_NETWORKS:
-            raise ValueError("unsupported hrp")
-        if variant != _BECH32M:
-            raise ValueError("bad checksum variant")
-        items = _decode_unified(hrp, payload)
-        _mark_valid(result, "unified", _UA_NETWORKS[hrp], (code for code in items if not 0xC0 <= code <= 0xDF))
-        result["metadataTypecodes"] = [code for code in items if 0xC0 <= code <= 0xDF]
+        hrp = address.lower().rpartition("1")[0]
+        if address.startswith(_BASE58_PREFIXES) and hrp not in _SAPLING_NETWORKS:
+            _classify_base58(address, result)
+        else:
+            _classify_bech32(address, result)
     except ValueError as error:
         result["error"] = str(error)
     return result

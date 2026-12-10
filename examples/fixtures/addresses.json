@@ -1,0 +1,26 @@
+{
+  "addresses": {
+    "sapling-main": "zs1nahqh7g2rr7qhxur460j8t2rtpjgvwzg9dw7lzt4vddkdlv2wzpnt7frtgccdmq0qvlcgarqada",
+    "sapling-regtest": "zregtestsapling1nahqh7g2rr7qhxur460j8t2rtpjgvwzg9dw7lzt4vddkdlv2wzpnt7frtgccdmq0qvlcg2smnmw",
+    "sapling-test": "ztestsapling1nahqh7g2rr7qhxur460j8t2rtpjgvwzg9dw7lzt4vddkdlv2wzpnt7frtgccdmq0qvlcg45j72f",
+    "sprout-test": "ztJ1EWLKcGwF2S4NA17pAJVdco8Sdkz4AQPxt1cLTEfNuyNswJJc2BbBqYrsRZsp31xbVZwhF7c7a2L9jsF3p3ZwRWpqqyS",
+    "t-main-p2pkh": "t1cN2ZVWzWcVRrnfeQzmkpLhzQ4dYRv8yRY",
+    "t-test-p2pkh": "tmUCmtL1PuGzw12s65j5Vg1Nk13iMswuALg",
+    "t-test-p2sh": "t2R3EXi7ZvyRBVewpTqSPnbFZf59Rrxh26Z",
+    "tex-test": "textest1etfxsavvtec5jvrxg34e3ecal8gadfw254pykn",
+    "ua-main-t-s-o": "u1pg2aaph7jp8rpf6yhsza25722sg5fcn3vaca6ze27hqjw7jvvhhuxkpcg0ge9xh6drsgdkda8qjq5chpehkcpxf87rnjryjqwymdheptpvnljqqrjqzjwkc2ma6hcq666kgwfytxwac8eyex6ndgr6ezte66706e3vaqrd25dzvzkc69kw0jgywtd0cmq52q5lkw6uh7hyvzjse8ksx",
+    "ua-regtest-s": "uregtest1nvm9rxnc8f9jnfxvq3329fquhsczc07909m46t0eu09mwsc45lc5pu4jzv00ll8zu8kgfghfuaa0cd63hjkm52ytxe0fpn6wms94340d",
+    "ua-test-mu": "utest19clq3dy2tq3r670c3d747a0d7msa7krcpzv4s9frwz2wg53a42f352uw08cemek3fuyl96dwrpxsprvaalrsz4qpqgqr2dc0gc3xm5jqec4srdhuv6",
+    "ua-test-o": "utest1s0semzm63sl8yj93kaasfedgah46y82yv0yn475vgjwy02qx934s522yl3zxu8hevvlszypejmd2ldmns7qyl5vn3x3pmv27psfyvl90",
+    "ua-test-s-o": "utest185rht0l02wp49xcvs3qzffltmps3ua95fgw5pjh5le35z5ghhr4c8dllqumacrza295r4myvj56tp6ppjczelgcy7vrmraxdt2x0s7xwln905dj3269g30y7crym9cextru77cgse44kzj0mu9mldlv8vytexa3lfs6l7fdq7gscdk46",
+    "ua-test-t-only": "utest1zq26x9rqp62q47zfyhnss2kezg4gatn8vrnc3p0h82f7u5v58waaxm2xq0j854j36sd",
+    "ua-test-t-s-o": "utest1nqaarlf8ehmtateefnysz3a6mxvtl39cgvtmj68ngj9266vtk7efr936qp67cz4aywuy4cqss3pfu870hxmkruhmrzgetw2jq7dle6lvzrgsrckh2ugw4fehsyd7j66sy67x84hylx5rjg47qnkzztwf9zvce9v6je7ngd6j8mjh44knm2kj7u6c67nv20dk6hkhsfugd5t7jqlkjfm"
+  },
+  "provenance": {
+    "vectorIndex": 3,
+    "vectorsFile": "probes/vectors/unified_address.json",
+    "vectorsSha256": "657f542c4802ec40ef0f495cfaf1e31c0fd3b048725a6c75a022a08e05c244df"
+  },
+  "schema": "refundcheck/address-fixtures/v1",
+  "warning": "Synthetic addresses derived from PUBLIC Zcash test vectors. Anyone can spend funds sent here. NEVER fund. Use only for tests and dry quotes."
+}
