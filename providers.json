@@ -1,0 +1,195 @@
+{
+  "schema": "refundcheck/providers/v1",
+  "providers": {
+    "tidepool-testnet": {
+      "label": {
+        "ru": "Tidepool Testnet",
+        "en": "Tidepool Testnet"
+      },
+      "network": "test",
+      "signedQuotes": true,
+      "refundOutputs": {
+        "transparent": {
+          "level": "verified-own-run",
+          "evidence": [
+            "evidence/tidepool/observer-refund.json",
+            "evidence/tidepool/wallet-receipt.json"
+          ],
+          "note": ""
+        },
+        "sapling": {
+          "level": "unknown",
+          "evidence": [],
+          "note": ""
+        },
+        "orchard": {
+          "level": "unknown",
+          "evidence": [],
+          "note": ""
+        }
+      },
+      "quoteAccepts": {
+        "transparent": {
+          "level": "verified-own-run",
+          "evidence": [
+            "evidence/tidepool/quote.json"
+          ],
+          "note": ""
+        },
+        "tex": {
+          "level": "unsupported",
+          "evidence": [
+            "evidence/tidepool/refund-address-probe.json"
+          ],
+          "note": "{\"message\":\"refundTo must be a Zcash Testnet address (tm... transparent testnet address)\"}"
+        },
+        "sapling": {
+          "level": "unsupported",
+          "evidence": [
+            "evidence/tidepool/refund-address-probe.json"
+          ],
+          "note": "{\"message\":\"refundTo must be a Zcash Testnet address (tm... transparent testnet address)\"}"
+        },
+        "unified": {
+          "level": "unsupported",
+          "evidence": [
+            "evidence/tidepool/refund-address-probe.json"
+          ],
+          "note": "{\"message\":\"refundTo must be a Zcash Testnet address (tm... transparent testnet address)\"}"
+        }
+      },
+      "uaReceiverSelection": {
+        "value": "unknown",
+        "level": "unknown",
+        "evidence": [],
+        "note": ""
+      },
+      "scopeNote": {
+        "ru": "Публичная сеть Zcash Testnet, нативный TAZ. Проверен один прозрачный возврат.",
+        "en": "Public Zcash Testnet, native TAZ. One transparent refund verified."
+      }
+    },
+    "maya-regtest": {
+      "label": {
+        "ru": "MAYAChain mocknet (regtest, v1.129.0)",
+        "en": "MAYAChain mocknet (regtest, v1.129.0)"
+      },
+      "network": "regtest",
+      "signedQuotes": false,
+      "refundOutputs": {
+        "transparent": {
+          "level": "unknown",
+          "evidence": [],
+          "note": ""
+        },
+        "sapling": {
+          "level": "verified-own-run",
+          "evidence": [
+            "evidence/maya/observer-refund.json",
+            "evidence/maya/wallet-and-observer.json",
+            "evidence/maya/maya-status.json"
+          ],
+          "note": ""
+        },
+        "orchard": {
+          "level": "unknown",
+          "evidence": [],
+          "note": ""
+        }
+      },
+      "quoteAccepts": {
+        "transparent": {
+          "level": "unknown",
+          "evidence": [],
+          "note": ""
+        },
+        "tex": {
+          "level": "unknown",
+          "evidence": [],
+          "note": ""
+        },
+        "sapling": {
+          "level": "verified-own-run",
+          "evidence": [
+            "evidence/maya/maya-status.json"
+          ],
+          "note": ""
+        },
+        "unified": {
+          "level": "unknown",
+          "evidence": [],
+          "note": ""
+        }
+      },
+      "uaReceiverSelection": {
+        "value": "unknown",
+        "level": "unknown",
+        "evidence": [],
+        "note": ""
+      },
+      "scopeNote": {
+        "ru": "Локальный mocknet, официальный тег v1.129.0. Не доказывает поведение mainnet и v1.135.2.",
+        "en": "Local mocknet, official tag v1.129.0. Does not prove mainnet or v1.135.2 behaviour."
+      }
+    },
+    "maya-mainnet": {
+      "label": {
+        "ru": "MAYAChain mainnet",
+        "en": "MAYAChain mainnet"
+      },
+      "network": "main",
+      "signedQuotes": false,
+      "refundOutputs": {
+        "transparent": {
+          "level": "unknown",
+          "evidence": [],
+          "note": ""
+        },
+        "sapling": {
+          "level": "observed-public-record",
+          "evidence": [
+            "evidence/maya-historical.json"
+          ],
+          "note": "Historical public refund to a Sapling address; recipient not independently verified."
+        },
+        "orchard": {
+          "level": "unknown",
+          "evidence": [],
+          "note": ""
+        }
+      },
+      "quoteAccepts": {
+        "transparent": {
+          "level": "unknown",
+          "evidence": [],
+          "note": ""
+        },
+        "tex": {
+          "level": "unknown",
+          "evidence": [],
+          "note": ""
+        },
+        "sapling": {
+          "level": "unknown",
+          "evidence": [],
+          "note": ""
+        },
+        "unified": {
+          "level": "unknown",
+          "evidence": [],
+          "note": ""
+        }
+      },
+      "uaReceiverSelection": {
+        "value": "unknown",
+        "level": "unknown",
+        "evidence": [],
+        "note": ""
+      },
+      "scopeNote": {
+        "ru": "Только чтение публичной истории. Средства mainnet не использовались.",
+        "en": "Read-only public history. No mainnet funds used."
+      }
+    }
+  }
+}

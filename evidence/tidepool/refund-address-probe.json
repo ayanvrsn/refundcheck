@@ -1,0 +1,44 @@
+{
+  "schema": "refundcheck/tidepool-refund-address-probe/v1",
+  "endpoint": "https://www.usetidepool.tech/v0/quote",
+  "dryOnly": true,
+  "warning": "Fixture addresses use public test keys. Never fund.",
+  "results": [
+    {
+      "fixture": "sapling-test",
+      "refundTo": "ztestsapling1nahqh7g2rr7qhxur460j8t2rtpjgvwzg9dw7lzt4vddkdlv2wzpnt7frtgccdmq0qvlcg45j72f",
+      "requestedAt": "2026-12-10T11:40:56.672046+00:00",
+      "httpStatus": 400,
+      "outcome": "rejected",
+      "responseRefundTo": null,
+      "body": "{\"message\":\"refundTo must be a Zcash Testnet address (tm... transparent testnet address)\"}"
+    },
+    {
+      "fixture": "ua-test-t-s-o",
+      "refundTo": "utest1nqaarlf8ehmtateefnysz3a6mxvtl39cgvtmj68ngj9266vtk7efr936qp67cz4aywuy4cqss3pfu870hxmkruhmrzgetw2jq7dle6lvzrgsrckh2ugw4fehsyd7j66sy67x84hylx5rjg47qnkzztwf9zvce9v6je7ngd6j8mjh44knm2kj7u6c67nv20dk6hkhsfugd5t7jqlkjfm",
+      "requestedAt": "2026-12-10T11:40:59.156254+00:00",
+      "httpStatus": 400,
+      "outcome": "rejected",
+      "responseRefundTo": null,
+      "body": "{\"message\":\"refundTo must be a Zcash Testnet address (tm... transparent testnet address)\"}"
+    },
+    {
+      "fixture": "ua-test-s-o",
+      "refundTo": "utest185rht0l02wp49xcvs3qzffltmps3ua95fgw5pjh5le35z5ghhr4c8dllqumacrza295r4myvj56tp6ppjczelgcy7vrmraxdt2x0s7xwln905dj3269g30y7crym9cextru77cgse44kzj0mu9mldlv8vytexa3lfs6l7fdq7gscdk46",
+      "requestedAt": "2026-12-10T11:41:01.471682+00:00",
+      "httpStatus": 400,
+      "outcome": "rejected",
+      "responseRefundTo": null,
+      "body": "{\"message\":\"refundTo must be a Zcash Testnet address (tm... transparent testnet address)\"}"
+    },
+    {
+      "fixture": "tex-test",
+      "refundTo": "textest1etfxsavvtec5jvrxg34e3ecal8gadfw254pykn",
+      "requestedAt": "2026-12-10T11:41:03.882154+00:00",
+      "httpStatus": 400,
+      "outcome": "rejected",
+      "responseRefundTo": null,
+      "body": "{\"message\":\"refundTo must be a Zcash Testnet address (tm... transparent testnet address)\"}"
+    }
+  ]
+}
