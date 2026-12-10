@@ -1,14 +1,18 @@
 """Check Zcash refund terms before deposit, audit Tidepool refunds, or replay recorded evidence."""
 import argparse
+from base64 import b64encode
 from datetime import datetime, timezone
 import hashlib
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+from io import BufferedReader, RawIOBase
 import json
 import os
 from pathlib import Path
 import shutil
 import subprocess
 import sys
+from threading import BoundedSemaphore, Lock
+from time import monotonic
 from urllib.parse import urlsplit
 
 from probes import maya_gate, tidepool_gate, tidepool_live as live
@@ -31,7 +35,7 @@ def require(value, message):
 
 
 def signed(quote):
-    for node in (os.getenv("REFUND_NODE"), shutil.which("node"), "/Applications/ChatGPT.app/Contents/Resources/node"):
+    for node in (os.getenv("REFUND_NODE"), shutil.which("node")):
         if not node or not Path(node).is_file():
             continue
         try:
@@ -83,7 +87,12 @@ def shielded(directory):
             and tx["height"] == wallet["height"] and tx["confirmations"] >= 1 and tx["saplingOutputs"] > 0
             and tx["network"] == "zcash-regtest" and tx["saplingValueBalanceZat"] == wallet["public_sapling_balance_zat"],
             "Локальная квитанция не совпадает с независимым блоком Zcash")
-    require(len(tx["outputs"]) == wallet["transparent_outputs"], "Неполные открытые выходы")
+    observed_outputs = [
+        {"n": item["n"], "valueZat": item["valueZat"], "addresses": item["scriptPubKey"]["addresses"]}
+        for item in wallet["vout_details"]
+    ]
+    require(tx["outputs"] == observed_outputs and len(observed_outputs) == wallet["transparent_outputs"],
+            "Открытые выходы в узле и квитанции кошелька расходятся")
     return dict(provider="MAYAChain", network="Zcash regtest / MAYA mocknet", version=order["releaseTag"],
                 orderId=result["deposit_txid"], depositTxid=result["deposit_txid"], refundTxid=result["refund_txid"],
                 zats=result["received_zat"], pool="sapling", height=tx["height"], confirmations=wallet["confirmations"],
@@ -127,6 +136,22 @@ def run_preset(name, evidence):
     raise ValueError('Неизвестный сценарий.')
 
 
+def audit_address(address, promise):
+    if promise is None:
+        return address
+    promised.validate_promise(promise)
+    if not address:
+        require(promise['binding'] == 'signed-quote',
+                'Для audit нужно обещание, созданное по подписанной котировке.')
+        require(promise['provider'] == 'tidepool-testnet', 'Обещание выдано для другого провайдера.')
+        require(promise['signatureVerified'] is True, 'Для audit нужна проверенная подпись котировки.')
+        address = promise['depositAddress']
+        require(live.transparent(address), 'В обещании нет действительного депозитного адреса Tidepool Testnet.')
+    if promise['binding'] == 'signed-quote':
+        require(address == promise['depositAddress'], 'Обещание относится к другому заказу.')
+    return address
+
+
 def run_check(payload, get=live.fetch, quote_capture=None):
     require('preset' not in payload, 'Для примеров используйте /api/demo.')
     stage = payload.get('stage')
@@ -160,9 +185,8 @@ def run_check(payload, get=live.fetch, quote_capture=None):
         if receipt is not None:
             read_object(receipt)
         promise = payload.get('promise')
-        if promise is not None:
-            promised.validate_promise(promise)
-        return live.inspect_order(payload.get('depositAddress'), signed, rules, receipt, get=get, promise=promise)
+        address = audit_address(payload.get('depositAddress'), promise)
+        return live.inspect_order(address, signed, rules, receipt, get=get, promise=promise)
     raise ValueError('Неизвестный режим.')
 
 
@@ -193,75 +217,158 @@ def status_text(report, lang='ru'):
     return '\n'.join(lines)
 
 
+class RequestReader(RawIOBase):
+    """Apply one read deadline to the full request, including headers."""
+
+    def __init__(self, connection):
+        super().__init__()
+        self.connection = connection
+        self.deadline = monotonic() + 5
+
+    def readable(self):
+        return True
+
+    def readinto(self, buffer):
+        seconds = self.deadline - monotonic()
+        if seconds <= 0:
+            raise TimeoutError('Request deadline exceeded')
+        self.connection.settimeout(seconds)
+        return self.connection.recv_into(buffer)
+
+
+class LocalServer(ThreadingHTTPServer):
+    daemon_threads = True
+
+    def __init__(self, port, handler):
+        self._slots = BoundedSemaphore(8)
+        super().__init__(('127.0.0.1', port), handler)
+
+    def get_request(self):
+        connection, address = super().get_request()
+        connection.settimeout(5)
+        return connection, address
+
+    def process_request(self, request, client_address):
+        if not self._slots.acquire(blocking=False):
+            self.shutdown_request(request)
+            return
+        try:
+            super().process_request(request, client_address)
+        except BaseException:
+            self._slots.release()
+            raise
+
+    def process_request_thread(self, request, client_address):
+        try:
+            super().process_request_thread(request, client_address)
+        finally:
+            self._slots.release()
+
+
+def inline_hash(html, tag):
+    content = html.split(b'<' + tag + b'>', 1)[1].split(b'</' + tag + b'>', 1)[0]
+    digest = b64encode(hashlib.sha256(content).digest()).decode('ascii')
+    return f"'sha256-{digest}'"
+
+
 def build_server(evidence, port):
+    html = (ROOT / 'index.html').read_bytes()
+    csp = (
+        "default-src 'none'; base-uri 'none'; frame-ancestors 'none'; form-action 'self'; "
+        f"style-src {inline_hash(html, b'style')}; script-src {inline_hash(html, b'script')}; connect-src 'self'"
+    )
+    evidence_root = evidence.resolve()
+    cache_lock = Lock()
+    cached_comparison = None
+    cached_until = 0.0
+
+    def comparison_content():
+        nonlocal cached_comparison, cached_until
+        with cache_lock:
+            if monotonic() >= cached_until:
+                cached_comparison = json.dumps(comparison(evidence), ensure_ascii=False).encode()
+                cached_until = monotonic() + 30
+            return cached_comparison
+
     class Handler(BaseHTTPRequestHandler):
+        def setup(self):
+            super().setup()
+            self.rfile.close()
+            self.rfile = BufferedReader(RequestReader(self.connection))
+
+        def local_request(self):
+            host = self.headers.get('Host', '')
+            return (host in (f'localhost:{self.server.server_port}', f'127.0.0.1:{self.server.server_port}')
+                    and self.headers.get('Origin', 'http://' + host) == 'http://' + host
+                    and self.headers.get('Sec-Fetch-Site') != 'cross-site')
+
+        def end_headers(self):
+            self.send_header('Cache-Control', 'no-store')
+            self.send_header('Referrer-Policy', 'no-referrer')
+            self.send_header('X-Content-Type-Options', 'nosniff')
+            self.send_header('X-Frame-Options', 'DENY')
+            self.send_header('Content-Security-Policy', csp)
+            super().end_headers()
+
+        def send_content(self, code, mime, content):
+            self.send_response(code)
+            self.send_header('Content-Type', mime + '; charset=utf-8')
+            self.send_header('Content-Length', str(len(content)))
+            self.end_headers()
+            self.wfile.write(content)
+
+        def send_json(self, code, result):
+            self.send_content(code, 'application/json', json.dumps(result, ensure_ascii=False).encode())
+
         def do_POST(self):
+            if not self.local_request():
+                return self.send_json(403, {'error': 'Проверку можно вызвать только локально.'})
             try:
                 require(self.path in ('/api/check', '/api/demo'), 'Путь не найден.')
-                host = self.headers.get('Host', '')
-                require(host in (f'localhost:{self.server.server_port}', f'127.0.0.1:{self.server.server_port}')
-                        and self.headers.get('Origin', 'http://' + host) == 'http://' + host
-                        and self.headers.get('Sec-Fetch-Site') != 'cross-site', 'Проверку можно вызвать только локально.')
                 require(self.headers.get_content_type() == 'application/json', 'Требуется JSON.')
                 size = int(self.headers.get('Content-Length', 0))
-                require(0 < size <= 200_000, 'Размер запроса превышает лимит или запрос пуст.')
+                require(0 < size <= 400_000, 'Размер запроса превышает лимит или запрос пуст.')
                 payload = read_object(json.loads(self.rfile.read(size)))
                 if self.path == '/api/demo':
                     require(payload.keys() == {'preset'}, 'Укажите только имя примера.')
                     result = run_preset(payload['preset'], evidence)
                 else:
                     result = run_check(payload)
-                code = 200
-            except (KeyError, ValueError, TypeError, RuntimeError, OSError, subprocess.SubprocessError) as err:
-                result, code = {'error':str(err)}, 422
-            content = json.dumps(result, ensure_ascii=False).encode()
-            self.send_response(code)
-            self.send_header('Content-Type','application/json; charset=utf-8')
-            self.send_header('Content-Length', str(len(content)))
-            self.send_header('Cache-Control','no-store')
-            self.send_header('X-Content-Type-Options','nosniff')
-            self.end_headers()
-            self.wfile.write(content)
+            except (ValueError, RuntimeError) as err:
+                return self.send_json(422, {'error': str(err)})
+            except (KeyError, TypeError, OSError, subprocess.SubprocessError):
+                return self.send_json(422, {'error': 'Не удалось прочитать или проверить данные.'})
+            self.send_json(200, result)
 
         def do_GET(self):
+            if not self.local_request():
+                return self.send_error(403)
             path = urlsplit(self.path).path
-            try:
-                if path == "/api/comparison":
-                    content = json.dumps(comparison(evidence), ensure_ascii=False).encode()
-                    mime = "application/json"
-                elif path == "/":
-                    content = (ROOT / "index.html").read_bytes()
-                    mime = "text/html"
-                elif path.startswith("/evidence/"):
-                    rel = Path(path.removeprefix("/evidence/"))
-                    if len(rel.parts) != 2 or rel.parts[0] not in {"maya", "tidepool"} or rel.suffix != ".json":
-                        return self.send_error(404)
-                    asset = (evidence / rel).resolve()
-                    if not asset.is_relative_to(evidence.resolve()):
-                        return self.send_error(404)
-                    content = asset.read_bytes()
-                    mime = "application/json"
-                else:
-                    return self.send_error(404)
-                code = 200
-            except FileNotFoundError as err:
-                if path != "/api/comparison":
-                    return self.send_error(404)
-                code, mime, content = 422, "application/json", json.dumps({"error": "Нет снимка " + Path(err.filename).name}).encode()
-            except (ValueError, KeyError, TypeError, RuntimeError, OSError, subprocess.SubprocessError) as err:
-                code, mime, content = 422, "application/json", json.dumps({"error": str(err)}).encode()
-            self.send_response(code)
-            self.send_header("Content-Type", mime + "; charset=utf-8")
-            self.send_header("Content-Length", str(len(content)))
-            self.send_header("Cache-Control", "no-store")
-            self.send_header("Referrer-Policy", "no-referrer")
-            self.send_header("X-Content-Type-Options", "nosniff")
-            self.end_headers()
-            self.wfile.write(content)
-        def log_message(self,*args):
-            pass
-    return ThreadingHTTPServer(("127.0.0.1", port), Handler)
+            if path == '/':
+                return self.send_content(200, 'text/html', html)
+            if path == '/api/comparison':
+                try:
+                    content = comparison_content()
+                except (ValueError, KeyError, TypeError, RuntimeError, OSError, subprocess.SubprocessError):
+                    return self.send_json(422, {'error': 'Не удалось проверить сохранённые доказательства.'})
+                return self.send_content(200, 'application/json', content)
+            if path.startswith('/evidence/'):
+                rel = Path(path.removeprefix('/evidence/'))
+                recorded_case = (len(rel.parts) == 2 and rel.parts[0] in {'maya', 'tidepool'}
+                                 and rel.suffix == '.json')
+                if recorded_case or rel == Path('maya-historical.json'):
+                    try:
+                        asset = (evidence_root / rel).resolve()
+                        if asset.is_relative_to(evidence_root):
+                            return self.send_content(200, 'application/json', asset.read_bytes())
+                    except (OSError, RuntimeError):
+                        pass
+            self.send_error(404)
 
+        def log_message(self, *args):
+            pass
+
+    return LocalServer(port, Handler)
 
 def serve(evidence, port):
     with build_server(evidence, port) as server:
@@ -422,15 +529,8 @@ def main():
                 bundle = read_object(json.loads(args.replay.read_bytes()))
                 require(bundle.get('schema') == 'refundcheck/tidepool-audit/v1','Неизвестный формат записи.')
                 address, get = bundle['depositAddress'], saved_request(bundle)
-            if address is None and promise is not None:
-                require(promise['binding'] == 'signed-quote',
-                        'Для audit нужно обещание, созданное по подписанной котировке.')
-                require(promise['provider'] == 'tidepool-testnet', 'Обещание выдано для другого провайдера.')
-                address = promise['depositAddress']
-                require(live.transparent(address), 'В обещании нет действительного депозитного адреса Tidepool Testnet.')
+            address = audit_address(address, promise)
             require(address, 'Укажите --deposit-address, --replay или --promise.')
-            if promise is not None and promise['binding'] == 'signed-quote':
-                require(address == promise['depositAddress'], 'Обещание относится к другому заказу.')
             report = run_check({'stage':'refund','depositAddress':address,'requirements':args.rules,'receipt':receipt,
                                 'promise':promise},
                                get=get)

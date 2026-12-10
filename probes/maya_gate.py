@@ -1,6 +1,8 @@
 """Cross-check the MAYA order against an independently decoded, recipient-owned note."""
 import re
 
+from probes.zcash_addr import classify
+
 HASH = re.compile(r"^[a-f0-9]{64}$", re.I)
 
 
@@ -19,8 +21,13 @@ def check(status, inbound, requested_address, receipt):
             "MAYA did not complete signing of the outbound")
     # This sprint selects the upstream pure-Sapling actor only. A UA would need
     # verified receiver normalization. Never treat arbitrary recipients as equal.
-    require(requested_address.startswith("zregtestsapling1") and
-            ("/" + requested_address + ":") in origin.get("memo", ""), "Original order's refund address differs")
+    memo = origin.get("memo", "").split(":")
+    destination = memo[2].split("/") if len(memo) >= 4 else []
+    address = classify(requested_address)
+    require(address["valid"] and address["kind"] == "sapling" and address["network"] == "regtest"
+            and memo[0].upper() in {"=", "SWAP", "S"}
+            and len(destination) == 2 and destination[0] and destination[1] == requested_address,
+            "Original order's refund address differs")
     plans = [x for x in status["planned_out_txs"] if x.get("refund") is True and
              x["coin"]["asset"] == "ZEC.ZEC" and x["to_address"] == requested_address]
     require(len(plans) == 1, "No unique native refund plan for this receiver")

@@ -29,10 +29,11 @@ def _probe(opener, template, fixture, address):
     now = datetime.now(timezone.utc)
     body = {**template, "dry": True, "refundTo": address,
             "deadline": (now + timedelta(minutes=12)).isoformat(timespec="seconds")}
+    if body["dry"] is not True:
+        raise ValueError("Only dry quotes are allowed")
     request = Request(ENDPOINT, json.dumps(body).encode("utf-8"),
                       {"Content-Type": "application/json", "Accept": "application/json",
                        "User-Agent": "RefundCheck/1.0"}, method="POST")
-    assert body["dry"] is True
     status, response_address, stop = None, None, None
     outcome = "error"
     try:

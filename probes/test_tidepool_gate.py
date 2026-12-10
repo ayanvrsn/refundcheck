@@ -37,6 +37,22 @@ class RefundBindingTests(unittest.TestCase):
         with self.assertRaisesRegex(EvidenceError, "disagree on block"):
             check(*self.inputs)
 
+    def test_requires_wallet_block_reference(self):
+        for field in ("blockhash", "blockheight"):
+            with self.subTest(field=field):
+                args = copy.deepcopy(self.inputs)
+                del args[4][field]
+                with self.assertRaisesRegex(EvidenceError, "Wallet and observer disagree"):
+                    check(*args)
+
+    def test_requires_provider_transaction_links(self):
+        for field in ("originChainTxHashes", "destinationChainTxHashes"):
+            with self.subTest(field=field):
+                args = copy.deepcopy(self.inputs)
+                args[1]["swapDetails"][field] = []
+                with self.assertRaisesRegex(EvidenceError, "Provider did not link"):
+                    check(*args)
+
     def test_wrong_amount_by_one_zatoshi(self):
         self.inputs[4]["amountZat"] += 1
         with self.assertRaisesRegex(EvidenceError, "exact amount"):

@@ -96,17 +96,22 @@ class PromiseTests(unittest.TestCase):
     def test_recorded_warning_is_confirmed(self):
         self.assert_check(self.audit(self.wallet), 'PROMISE_WARNING_CONFIRMED', 'pass')
 
-    def test_private_promise_is_broken(self):
-        self.promise['refundPrivacy']['canPromisePrivateRefund'] = 'yes'
-        report = self.audit(self.wallet)
-        self.assert_check(report, 'PROMISE_BROKEN', 'fail')
-        self.assertEqual(report['exitCode'], 1)
+    def test_inconsistent_verdict_is_rejected(self):
+        for field, value in (
+            ('canPromisePrivateRefund', 'yes'), ('code', 'SHIELDED_SUPPORTED'), ('refundTo', self.address),
+        ):
+            with self.subTest(field=field):
+                original = self.promise['refundPrivacy'][field]
+                self.promise['refundPrivacy'][field] = value
+                report = self.audit(self.wallet)
+                self.promise['refundPrivacy'][field] = original
+                self.assert_check(report, 'PROMISE_VERDICT_MISMATCH', 'fail')
+                self.assertEqual(report['exitCode'], 1)
 
-    def test_unknown_and_risk_resolve(self):
-        for verdict, code in (('unknown', 'PROMISE_RESOLVED_TRANSPARENT'), ('risk', 'PROMISE_RISK_RESOLVED')):
-            with self.subTest(verdict=verdict):
-                self.promise['refundPrivacy']['canPromisePrivateRefund'] = verdict
-                self.assert_check(self.audit(), code, 'pass')
+    def test_promise_requires_verified_signature(self):
+        self.promise['signatureVerified'] = False
+        with self.assertRaisesRegex(ValueError, 'проверенная подпись'):
+            self.audit()
 
     def test_quote_mismatch_precedes_registry_notice(self):
         self.promise['quoteSha256'] = '0' * 64
@@ -145,7 +150,7 @@ class PromiseTests(unittest.TestCase):
     def test_registry_mismatch_adds_notice(self):
         self.promise['providersSha256'] = '0' * 64
         report = self.audit()
-        self.assert_check(report, 'PROMISE_WARNING_CONFIRMED', 'pass')
+        self.assert_check(report, 'PROMISE_REGISTRY_CHANGED', 'unknown')
         self.assertIn('Реестр провайдеров изменился после выдачи обещания.', report['notice'])
 
     def test_missing_promise(self):
@@ -191,12 +196,17 @@ class SyntheticShieldedAuditTests(unittest.TestCase):
         )
 
     def test_confirmed_shielded_candidate_needs_wallet(self):
-        for name, field in (("sapling-test", "saplingOutputCount"), ("ua-test-o", "orchardActions")):
-            with self.subTest(field=field):
+        for name, count, balance in (
+            ("sapling-test", "saplingOutputCount", "valueBalanceSaplingZat"),
+            ("ua-test-o", "orchardActions", "valueBalanceOrchardZat"),
+        ):
+            with self.subTest(pool=name):
                 self.quote["quoteRequest"]["refundTo"] = self.fixtures[name]
-                self.chain[field] = 1
+                self.chain[count] = 1
+                self.chain[balance] = -400000
                 result = self.audit()
-                self.chain[field] = 0
+                self.chain[count] = 0
+                self.chain[balance] = 0
                 self.assertEqual(result["actualPool"], "shielded-candidate")
                 self.assertEqual(result["refundTxid"], self.txid)
                 self.assertEqual(result["exitCode"], 2)
@@ -204,7 +214,11 @@ class SyntheticShieldedAuditTests(unittest.TestCase):
                 self.assertNotIn("outcomeMessage", result)
                 self.assertEqual(result["checks"]["shielded"]["state"], "unknown")
                 self.assertEqual(result["checks"]["received"]["state"], "unknown")
-                self.assertEqual(result["checks"]["promise"]["code"], "PROMISE_SHIELDED_UNVERIFIED")
+                self.assertEqual(result["checks"]["promise"]["code"], "PROMISE_MISSING")
+
+    def test_shielded_count_alone_is_not_enough(self):
+        self.chain.update(saplingOutputCount=1, valueBalanceSaplingZat=-1)
+        self.assertNotIn("actualPool", self.audit())
 
     def test_orphaned_transaction_is_not_candidate(self):
         self.chain.update(isCanonical=False, saplingOutputCount=1)
@@ -224,7 +238,7 @@ class SyntheticShieldedAuditTests(unittest.TestCase):
         preflight = self.live.preflight(self.quote, lambda _: None, status=self.status)
         promise_data = make_promise(preflight, self.quote, self.live.PROVIDERS_PATH)
         promise_data["quoteSha256"] = "0" * 64
-        self.chain["saplingOutputCount"] = 1
+        self.chain.update(saplingOutputCount=1, valueBalanceSaplingZat=-400000)
         result = self.audit(promise_data)
         self.assertEqual(result["actualPool"], "shielded-candidate")
         self.assertEqual(result["checks"]["promise"]["code"], "PROMISE_QUOTE_MISMATCH")

@@ -103,7 +103,7 @@ Tidepool rejected the UA in a dry quote. S3 uses MAYAChain mainnet and runs with
 
 ## Get started in five minutes
 
-You need Python 3.9+ and Node.js 18+ for Ed25519. No packages are required. From the project directory, run `python3 refund_check.py serve` and open [RefundCheck](http://127.0.0.1:4325/).
+You need Python 3.9+ and Node.js 18+ for Ed25519. No packages are required. Set `REFUND_NODE` to the absolute path to your Node.js executable if it is outside `PATH`. From the project directory, run `python3 refund_check.py serve` and open [RefundCheck](http://127.0.0.1:4325/).
 
 1. In **Check order**, select a source and enter your deposit or refund address, or upload your signed quote. For a ready-made offline walkthrough, open **Examples** and select a scenario.
 2. For your own order, select the deposit address source and paste the public `quote.depositAddress` assigned by Tidepool. You can also upload a signed JSON response from `/v0/quote`. A quote file can be checked offline. Public API disclosures are checked separately from the file.
@@ -111,6 +111,8 @@ You need Python 3.9+ and Node.js 18+ for Ed25519. No packages are required. From
 4. Add a local `gettransaction REFUND_TXID` export from zecd or a `zcash-wallet-observation/v1` receipt. The check uses the txid, matching blockhash, confirmations, and receive entry with the address, output index, and amount. The export stays local to RefundCheck. Ownership of the private key requires separate evidence.
 
 [Two verified examples](http://127.0.0.1:4325/#examples) · [Tidepool bridge and supported addresses](https://www.usetidepool.tech/docs/guides/bridge-zcash-testnet)
+
+In **After swap**, upload `promise.json` to prefill the deposit address from the file and compare its verdict with the verified quote and the refund. The file records a local claim. Its timestamp and the provider’s correlation ID are unsigned metadata. If the original provider registry differs from the current registry, the historical verdict stays undetermined.
 
 ## CLI and release checks
 

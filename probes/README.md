@@ -13,10 +13,10 @@
 - `tidepool_address_probe.py` — тесты приёма адресов в Tidepool dry-котировке. Пробные запросы не создают заказов и не отправляют средства.
 - `vectors/` — официальные векторы Zcash для F4Jumble и Unified Address.
 
-Для сборки наблюдателя файл помещается в `test/simulation/cmd/refund-proof/main.go` исходников MAYANode. Проверенная сборка: Go с `-tags mocknet`, штатный builder, CGO и библиотеки simulation MAYAChain. При использовании источника другой версии обязательно пересоберите против соответствующей версии библиотек. Пример интерфейса собранного бинарника (в приватной сети стенда):
+Для сборки наблюдателя файл помещается в `test/simulation/cmd/refund-proof/main.go` исходников MAYANode. Для обновлённого наблюдателя используйте MAYANode v1.135.2 с `zec.TxidFromRaw`, Go с `-tags mocknet`, штатный builder и CGO. RPC должен быть доступен по loopback на машине, где запускается бинарник.
 
 ```sh
-refund-proof -rpc http://refund-maya-observer:18232 -in "$INBOUND" -out "$OUTBOUND" \
+refund-proof -rpc http://127.0.0.1:18232 -in "$INBOUND" -out "$OUTBOUND" \
   -to "$FIXTURE_SAPLING_ADDRESS" -zats "$REFUNDED_ZAT" < "$LOCAL_FIXTURE_FILE"
 ```
 

@@ -17,11 +17,13 @@ MESSAGES = {
     'PROMISE_PENDING': 'Возврат ещё не состоялся. Обещание пока не проверено.',
     'PROMISE_BROKEN': 'Обещан приватный возврат, но средства пришли на прозрачный выход. Обещание нарушено.',
     'PROMISE_WARNING_CONFIRMED': (
-        'Заранее было предупреждение о прозрачном возврате. Возврат действительно пришёл на прозрачный выход.'
+        'Записанный вердикт предупреждал о прозрачном возврате. Возврат действительно пришёл на прозрачный выход.'
     ),
-    'PROMISE_RESOLVED_TRANSPARENT': 'Заранее ответ был неизвестен. Возврат пришёл на прозрачный выход.',
-    'PROMISE_RISK_RESOLVED': 'Заранее был отмечен риск. Возврат пришёл на прозрачный выход.',
+    'PROMISE_RESOLVED_TRANSPARENT': 'В записанном вердикте результат был неизвестен. Возврат пришёл на прозрачный выход.',
+    'PROMISE_RISK_RESOLVED': 'В записанном вердикте был отмечен риск. Возврат пришёл на прозрачный выход.',
     'PROMISE_QUOTE_MISMATCH': 'Котировка заказа у провайдера отличается от той, по которой выдано обещание.',
+    'PROMISE_VERDICT_MISMATCH': 'Вердикт в файле не совпадает с повторной проверкой подписанной котировки.',
+    'PROMISE_REGISTRY_CHANGED': 'Исходный реестр недоступен: исторический вердикт нельзя подтвердить.',
     'PROMISE_MISSING': 'Обещание до депозита не передано.',
 }
 VERDICTS = {
@@ -80,7 +82,7 @@ def validate_promise(promise):
 
 def _row(state, code):
     return {
-        'test': 'Обещание до депозита сдержано',
+        'test': 'Вердикт совпал с фактическим возвратом',
         'state': state,
         'message': MESSAGES[code],
         'code': code,
@@ -96,22 +98,33 @@ def check_promise(promise, status, address, report, providers_path):
         raise ValueError('Для audit нужно обещание, созданное по подписанной котировке.')
     if promise['provider'] != 'tidepool-testnet':
         raise ValueError('Обещание выдано для другого провайдера.')
-    if promise['orderId'] != status['correlationId'] or promise['depositAddress'] != address:
+    if promise['signatureVerified'] is not True or report['signatureVerified'] is not True:
+        raise ValueError('Для audit нужна проверенная подпись котировки.')
+    quote = status['quoteResponse']
+    if promise['depositAddress'] != address or quote['quote'].get('depositAddress') != address:
+        raise ValueError('Обещание относится к другому заказу.')
+    # The correlation ID is provider metadata. The signed deposit and refund
+    # addresses, verified quote and its digest establish the binding.
+    if promise['orderId'] != status['correlationId']:
         raise ValueError('Обещание относится к другому заказу.')
 
-    quote = status['quoteResponse']
     if promise['quoteSha256'] != _quote_sha256(quote) or promise['refundTo'] != quote['quoteRequest']['refundTo']:
         return _row('fail', 'PROMISE_QUOTE_MISMATCH')
+
+    privacy = promise['refundPrivacy']
+    if not isinstance(privacy, dict) or privacy.get('refundTo') != promise['refundTo']:
+        return _row('fail', 'PROMISE_VERDICT_MISMATCH')
 
     if promise['providersSha256'] != providers_sha256(providers_path):
         notice = report.get('notice') or ''
         if REGISTRY_NOTICE not in notice:
             report['notice'] = f'{notice} {REGISTRY_NOTICE}'.strip()
+        return _row('unknown', 'PROMISE_REGISTRY_CHANGED')
+
+    verified = report['refundPrivacy']
+    for field in ('canPromisePrivateRefund', 'code', 'refundTo'):
+        if privacy.get(field) != verified[field]:
+            return _row('fail', 'PROMISE_VERDICT_MISMATCH')
     if not report['confirmedRefund']:
         return _row('unknown', 'PROMISE_PENDING')
-
-    privacy = promise['refundPrivacy']
-    verdict = privacy.get('canPromisePrivateRefund') if isinstance(privacy, dict) else None
-    if not isinstance(verdict, str) or verdict not in VERDICTS:
-        raise ValueError('Неизвестный вердикт в обещании.')
-    return _row(*VERDICTS[verdict])
+    return _row(*VERDICTS[verified['canPromisePrivateRefund']])

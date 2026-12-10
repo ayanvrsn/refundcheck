@@ -89,7 +89,9 @@ def preflight(quote, verify, requirements=(), now=None, status=None, provider='t
             'У котировки нет типа или адреса возврата.')
     if not req['dry']:
         require(transparent(terms.get('depositAddress')), 'Некорректный депозитный адрес котировки.')
-    expiry = datetime.fromisoformat((terms.get('deadline') or req['deadline']).replace('Z', '+00:00'))
+    deadline = req['deadline'] if req['dry'] else terms.get('deadline', req.get('deadline'))
+    require(isinstance(deadline, str) and deadline, 'В подписанной котировке нет срока действия.')
+    expiry = datetime.fromisoformat(deadline.replace('Z', '+00:00'))
     require(expiry.tzinfo is not None, 'В котировке не указан часовой пояс.')
     expired = expiry <= (now or datetime.now(timezone.utc))
     already_started = status is not None and status.get('status') != 'PENDING_DEPOSIT'
@@ -107,7 +109,7 @@ def preflight(quote, verify, requirements=(), now=None, status=None, provider='t
               'order':quote.get('correlationId'), 'dry':req['dry'], 'expired':expired,
               'deadline':expiry.isoformat(), 'alreadyStarted':already_started, 'providerStatus':status.get('status') if status else None,
               'quoteAmountZats':int(terms['amountIn']), 'refundTo':req['refundTo'],
-              'depositAddress':terms.get('depositAddress'), 'checks':results, 'signatureVerified':True}
+              'depositAddress':None if req['dry'] else terms['depositAddress'], 'checks':results, 'signatureVerified':True}
     if expired:
         report['notice'] = 'Срок котировки истёк. Доступна только проверка ранее объявленных условий.'
     elif already_started:
@@ -165,12 +167,14 @@ def wallet_check(receipt, address, txid, vout, expected, observer, order, deposi
         else:
             def correct(detail):
                 return (detail.get('category') == 'receive' and detail.get('address') == address
-                        and detail.get('vout') == vout and Decimal(str(detail['amount'])) * 10**8 == expected)
-            valid = receipt['txid'].lower() == txid and sum(correct(d) for d in receipt['details']) == 1
+                        and detail.get('vout') == vout and Decimal(str(detail['amount'])) * 10**8 == expected
+                        and not detail.get('involvesWatchonly') and detail.get('spendable') is not False)
+            valid = (not receipt.get('involvesWatchonly') and receipt.get('spendable') is not False
+                     and receipt['txid'].lower() == txid and sum(correct(d) for d in receipt['details']) == 1)
         valid = (valid and int(receipt['confirmations']) >= 1 and receipt['blockhash'] == observer['blockHash'])
         if receipt.get('blockheight') is not None:
             valid = valid and int(receipt['blockheight']) == int(observer['blockHeight'])
-    except (KeyError, TypeError, ValueError, InvalidOperation):
+    except (AttributeError, KeyError, TypeError, ValueError, InvalidOperation):
         valid = False
     return row('Получение подтверждено кошельком', 'pass' if valid else 'fail',
                'Получающий кошелёк зафиксировал точный выход, сумму и блок.' if valid else
@@ -201,13 +205,15 @@ def _public_refund_addresses(address):
     return targets
 
 
-def _inspect_nontransparent_refund(report, chain, txid, address):
+def _inspect_nontransparent_refund(report, chain, txid, address, amount, latest_deposit):
     checks = report['checks']
     confirmations = _observer_count(chain, 'confirmations')
     confirmed = (chain.get('txid') == txid and chain.get('isCanonical') is True
                  and chain.get('status') == 'confirmed' and confirmations >= 1)
     message = 'Подтверждение возвратной транзакции в сети Zcash не установлено.'
     if confirmed:
+        require(HASH.fullmatch(chain.get('blockHash') or '') and int(chain['blockHeight']) >= latest_deposit,
+                'Блок возврата не подтверждён или предшествует депозиту.')
         report.update(refundTxid=txid, confirmations=confirmations, chainSource=SCAN + txid)
         message = 'В подтверждённой транзакции защищённый возврат не установлен.'
         outputs = chain.get('outputs')
@@ -215,14 +221,21 @@ def _inspect_nontransparent_refund(report, chain, txid, address):
         transparent_absent = isinstance(outputs, list) and all(
             isinstance(output, dict) and output.get('address') not in targets for output in outputs
         )
-        has_shielded_outputs = (_observer_count(chain, 'saplingOutputCount') > 0
-                                or _observer_count(chain, 'orchardActions') > 0)
-        if transparent_absent and has_shielded_outputs:
+        receiver_pools = zcash_addr.classify(address)['shieldedTypes']
+        pool_inflow_covers_refund = any(
+            pool in receiver_pools and _observer_count(chain, count) > 0
+            and _observer_count(chain, balance) <= -amount
+            for pool, count, balance in (
+                ('sapling', 'saplingOutputCount', 'valueBalanceSaplingZat'),
+                ('orchard', 'orchardActions', 'valueBalanceOrchardZat'),
+            )
+        )
+        if transparent_absent and pool_inflow_covers_refund:
             report['actualPool'] = 'shielded-candidate'
-            message = 'Возврат отправлен в защищённую часть транзакции. Получателя подтверждает только кошелёк.'
-            if checks['promise']['code'] != 'PROMISE_QUOTE_MISMATCH':
+            message = 'В защищённый пул поступила сумма не меньше возврата. Получатель пока не подтверждён.'
+            if checks['promise']['code'] == 'PROMISE_PENDING':
                 checks['promise'] = {
-                    **row('Обещание до депозита сдержано', 'unknown', message),
+                    **row(checks['promise']['test'], 'unknown', message),
                     'code': 'PROMISE_SHIELDED_UNVERIFIED',
                 }
 
@@ -248,8 +261,8 @@ def inspect_order(address, verify, requirements, receipt=None, get=fetch, promis
     details = status['swapDetails']
     amount = int(details['refundedAmount'])
     require(amount > 0 and amount <= int(details['depositedAmount']), 'Некорректная сумма возврата.')
-    if details.get('refundReason') == 'PARTIAL_DEPOSIT':
-        require(amount == int(details['depositedAmount']), 'Tidepool должен вернуть полный неполный депозит.')
+    require(amount == int(details['depositedAmount']),
+            'Нельзя подтвердить полный возврат: возвращённая сумма меньше депозита.')
     txid = refund_hash(status)
     listed = lambda field: {leg['hash'].lower() for leg in details.get(field, [])}
     deposits = listed('originChainTxHashes')
@@ -262,20 +275,25 @@ def inspect_order(address, verify, requirements, receipt=None, get=fetch, promis
             require(urlsplit(leg['url']).path.rstrip('/').split('/')[-1].lower() != txid,
                     'Вместо возврата указан перевод в казначейство.')
     credited = 0
+    latest_deposit = 0
     for h in deposits:
         tx = get(SCAN + h)
         require(tx['txid'] == h and tx['isCanonical'] is True and tx['status'] == 'confirmed'
                 and int(tx['confirmations']) >= 1, 'Депозит ещё не подтверждён узлом Zcash.')
         parts = [int(o['value']) for o in tx['outputs'] if o.get('address') == address]
         require(parts, 'Транзакция депозита не платит на адрес заказа.')
+        height = int(tx['blockHeight'])
+        require(height > 0 and HASH.fullmatch(tx.get('blockHash') or ''), 'В ответе узла нет блока депозита.')
+        latest_deposit = max(latest_deposit, height)
         credited += sum(parts)
     require(credited == int(details['depositedAmount']), 'Внесённая сумма не совпала с данными сети.')
     chain = get(SCAN + txid)
     to = quote['quoteRequest']['refundTo']
     if not transparent(to):
-        _inspect_nontransparent_refund(report, chain, txid, to)
+        _inspect_nontransparent_refund(report, chain, txid, to, amount, latest_deposit)
         return evaluate(report, requirements)
     vout = confirmed_output(chain, txid, to, amount)
+    require(int(chain['blockHeight']) >= latest_deposit, 'Блок возврата предшествует депозиту.')
     report['checks']['shielded'] = row('Защищённое получение','fail','Возврат найден в открытом выходе Zcash. Адрес и сумма публичны.')
     report['checks']['received'] = wallet_check(receipt, to, txid, vout, amount, chain, report['order'], deposits)
     report.update(confirmedRefund=True, reason=details.get('refundReason'), refundTxid=txid,

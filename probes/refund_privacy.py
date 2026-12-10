@@ -110,10 +110,6 @@ _HINTS = {
 
 
 _OUTCOME_MESSAGES = {
-    "received_state": {
-        "ru": "ru",
-        "en": "en",
-    },
     "pass": {
         "ru": "Вернулись {amount} {unit}. Кошелёк подтвердил получение. В блокчейне видны адрес и сумма выхода.",
         "en": "{amount} {unit} was refunded. The wallet confirmed receipt. The output address and amount are visible on-chain.",
@@ -252,22 +248,29 @@ def _decision(info, provider):
         if has_transparent:
             return "no", "UA_TRANSPARENT_ONLY", transparent
         return "unknown", "UNSUPPORTED_ADDRESS", []
-    mixed = has_transparent or info["hasUnknownReceivers"]
-    can_any = any(outputs[pool]["level"] in CAN_LEVELS for pool in shielded)
+    mixed = has_transparent
+    supports_all = all(outputs[pool]["level"] in CAN_LEVELS for pool in shielded)
     cannot_all = all(outputs[pool]["level"] == "unsupported" for pool in shielded)
     basis = [_basis(pool, outputs[pool]) for pool in shielded]
     if has_transparent:
         basis += transparent
+    selection = provider["uaReceiverSelection"]
+    known_selection = selection["level"] in CAN_LEVELS
+    if has_transparent and (cannot_all or (known_selection and selection["value"] == "transparent-preferred")):
+        return "no", "UA_TRANSPARENT_FALLBACK", basis
+    if info["hasUnknownReceivers"]:
+        return "unknown", "UA_RECEIVER_CHOICE_UNKNOWN", basis
+    if accepts["level"] not in CAN_LEVELS:
+        if mixed:
+            return "unknown", "UA_RECEIVER_CHOICE_UNKNOWN", basis
+        return "unknown", "PROVIDER_CAPABILITY_UNKNOWN", [_basis(f"quote:{kind}", accepts), *basis]
     if not mixed:
-        if can_any:
+        if supports_all:
             return "yes", "SHIELDED_SUPPORTED", basis
         if cannot_all:
             return "risk", "PROVIDER_CANNOT_SEND_SHIELDED", basis
         return "unknown", "PROVIDER_CAPABILITY_UNKNOWN", basis
-    if cannot_all and has_transparent:
-        return "no", "UA_TRANSPARENT_FALLBACK", basis
-    selection = provider["uaReceiverSelection"]
-    if can_any and selection["value"] == "shielded-preferred" and selection["level"] in CAN_LEVELS:
+    if supports_all and selection["value"] == "shielded-preferred" and known_selection:
         return "yes", "SHIELDED_SUPPORTED", basis
     return "unknown", "UA_RECEIVER_CHOICE_UNKNOWN", basis
 

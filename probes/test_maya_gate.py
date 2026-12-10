@@ -32,6 +32,14 @@ class SaplingTests(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, "No local Sapling receipt"):
             self.verify()
 
+    def test_refund_receiver_must_be_in_swap_destination_field(self):
+        request = self.status["tx"]
+        parts = request["memo"].split(":")
+        parts[2], parts[3] = parts[3], parts[2]
+        request["memo"] = ":".join(parts)
+        with self.assertRaisesRegex(ValueError, "refund address differs"):
+            self.verify()
+
     def test_payment_without_refund_plan(self):
         self.status["planned_out_txs"][0]["refund"] = False
         with self.assertRaisesRegex(ValueError, "refund plan"):

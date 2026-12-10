@@ -104,11 +104,13 @@ dd { margin: 0; text-align: right; font-variant-numeric: tabular-nums; }
       <label id="address-label">Депозитный адрес заказа<input id="order-address" required placeholder="tm… или t2…" autocomplete="off" spellcheck="false"></label>
       <label id="quote-label" hidden>Подписанный ответ Tidepool<input id="quote-file" type="file" accept=".json,application/json"></label>
       <label id="receipt-label" hidden>Квитанция кошелька · необязательно<input id="receipt-file" type="file" accept=".json,application/json"><small class="help">JSON gettransaction или локальная квитанция RefundCheck. Файл обрабатывается на вашем компьютере.</small></label>
+      <label id="promise-file-label" hidden>Обещание возврата · необязательно<input id="promise-file" type="file" accept=".json,application/json"><small class="help">Из файла promise.json можно взять депозитный адрес и сверить обещание с возвратом.</small></label>
       <label class="check" id="make-promise-label" hidden><input id="make-promise" type="checkbox"> Сформировать обещание</label>
       <fieldset><legend>Требования интеграции</legend>
         <label class="check"><input type="checkbox" value="shielded" checked> Возврат должен прийти в защищённый пул</label>
         <label class="check"><input type="checkbox" value="provider-private"> Условия скрыты в публичном ответе провайдера</label>
         <label class="check" id="require-receipt" hidden><input type="checkbox" value="received"> Кошелёк должен подтвердить получение</label>
+        <label class="check" id="require-promise" hidden><input type="checkbox" value="promise"> Сверить обещание с возвратом</label>
       </fieldset><button type="submit" class="primary" id="run-check">Проверить</button>
     </form>
     <section class="report" aria-live="polite" id="live-result"><h2>Результат</h2><p class="help">Введите данные своего заказа и нажмите «Проверить».</p></section></div>
@@ -296,10 +298,11 @@ function syncFields() {
   if (!after && !parameters) provider.value = 'tidepool-testnet';
   control('form-provider').textContent = parameters ? provider.selectedOptions[0].textContent : 'Tidepool · Zcash Testnet';
   control('address-label').hidden = !after && source.value !== 'address';
-  control('order-address').required = !control('address-label').hidden;
+  control('order-address').required = !control('address-label').hidden && (!after || !control('promise-file').files.length);
   control('quote-label').hidden = after || source.value !== 'file';
   control('quote-file').required = !control('quote-label').hidden;
   control('receipt-label').hidden = control('require-receipt').hidden = !after;
+  control('promise-file-label').hidden = control('require-promise').hidden = !after;
 }
 function clearReport() {
   orderCheck.serial++;
@@ -390,7 +393,7 @@ function paintReport(report, resultBox) {
     };
   }
   const list=add(resultBox,'dl',undefined,'result-meta');
-  field(list,'Заказ',report.order);
+  field(list,'ID провайдера',report.order);
   if(report.providerStatus) field(list,'Статус Tidepool',report.providerStatus);
   if(report.refundTxid) field(list,'Транзакция возврата',report.refundTxid);
   if(report.refundZats!=null) field(list,'Возврат в блокчейне',formatZec(report.refundZats));
@@ -405,7 +408,7 @@ function paintReport(report, resultBox) {
 }
 async function formRequest() {
   const rules = Array.from(document.querySelectorAll('fieldset .check input:checked')).map(input => input.value)
-    .filter(key => key !== 'received' || stage.value === 'refund');
+    .filter(key => !['received', 'promise'].includes(key) || stage.value === 'refund');
   const data = {
     stage: stage.value,
     source: source.value,
@@ -418,7 +421,10 @@ async function formRequest() {
     if (data.source === 'parameters') data.refundTo = control('refund-to').value.trim();
     if (data.source === 'file') data.quote = await fileJSON('quote-file');
   }
-  if (data.stage === 'refund') data.receipt = await fileJSON('receipt-file');
+  if (data.stage === 'refund') {
+    data.receipt = await fileJSON('receipt-file');
+    data.promise = await fileJSON('promise-file');
+  }
   return data;
 }
 

@@ -10,6 +10,7 @@ import (
 	"flag"
 	"fmt"
 	"io"
+	"net"
 	"net/http"
 	"net/url"
 	"os"
@@ -100,13 +101,18 @@ func run() error {
 	amount := flag.Uint64("zats", 0, "provider refund in zatoshis, after gas")
 	flag.Parse()
 	u, e := url.Parse(*endpoint)
-	if e != nil || u.Scheme != "http" || u.Host == "" || u.User != nil {
-		return errors.New("expected local HTTP URL without credentials")
+	if e != nil || u.Scheme != "http" || u.User != nil || u.RawQuery != "" || u.Fragment != "" ||
+		!net.ParseIP(u.Hostname()).IsLoopback() {
+		return errors.New("expected a loopback IP in an HTTP URL without credentials")
 	}
 	if !hashPattern.MatchString(*outbound) || !hashPattern.MatchString(*deposit) || strings.EqualFold(*deposit, *outbound) || *amount == 0 {
 		return errors.New("need distinct inbound/outbound txids and positive refund")
 	}
-	n := node{*endpoint, &http.Client{Timeout: 20 * time.Second, CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }}}
+	n := node{*endpoint, &http.Client{
+		Transport:     &http.Transport{}, // Never route local credentialed requests through a proxy.
+		Timeout:       20 * time.Second,
+		CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse },
+	}}
 	var chain struct{ Chain string }
 	if e = n.call("getblockchaininfo", []any{}, &chain); e != nil {
 		return e
@@ -119,7 +125,7 @@ func run() error {
 	if (chain.Chain != "test" && chain.Chain != "regtest") || genesis != "029f11d80ef9765602235e1bc9727e3eb6ba20839319f761fee920d63401e327" {
 		return errors.New("only Zcash regtest genesis is accepted")
 	}
-	var tx struct {
+	type transaction struct {
 		Txid, Hex, Blockhash string
 		Height               *uint32
 		Confirmations        int
@@ -128,47 +134,65 @@ func run() error {
 		ValueBalance         json.RawMessage
 		ValueBalanceZat      json.RawMessage
 	}
+	confirmedBlock := func(id string, entry transaction) (uint32, string, error) {
+		if !strings.EqualFold(entry.Txid, id) || entry.Confirmations <= 0 {
+			return 0, "", errors.New("transaction not confirmed by observer")
+		}
+		if !hashPattern.MatchString(entry.Blockhash) && entry.Height != nil {
+			if err := n.call("getblockhash", []any{*entry.Height}, &entry.Blockhash); err != nil {
+				return 0, "", err
+			}
+		}
+		if !hashPattern.MatchString(entry.Blockhash) {
+			return 0, "", errors.New("missing transaction block hash")
+		}
+		var block struct {
+			Height        *uint32
+			Hash          string
+			Confirmations int
+			Tx            []string
+		}
+		if err := n.call("getblock", []any{entry.Blockhash, 1}, &block); err != nil {
+			return 0, "", err
+		}
+		if block.Height == nil || !strings.EqualFold(block.Hash, entry.Blockhash) || block.Confirmations < 1 {
+			return 0, "", errors.New("block not on active chain")
+		}
+		found := 0
+		for _, blockID := range block.Tx {
+			if strings.EqualFold(blockID, id) {
+				found++
+			}
+		}
+		if found != 1 {
+			return 0, "", errors.New("transaction not uniquely included in block")
+		}
+		var canonical string
+		if err := n.call("getblockhash", []any{*block.Height}, &canonical); err != nil {
+			return 0, "", err
+		}
+		if !strings.EqualFold(canonical, entry.Blockhash) {
+			return 0, "", errors.New("block changed; wait for confirmation")
+		}
+		return *block.Height, entry.Blockhash, nil
+	}
+	var tx, inbound transaction
+	if e = n.call("getrawtransaction", []any{*deposit, 1}, &inbound); e != nil {
+		return e
+	}
+	depositHeight, _, e := confirmedBlock(*deposit, inbound)
+	if e != nil {
+		return fmt.Errorf("deposit: %w", e)
+	}
 	if e = n.call("getrawtransaction", []any{*outbound, 1}, &tx); e != nil {
 		return e
 	}
-	if !strings.EqualFold(tx.Txid, *outbound) || tx.Confirmations <= 0 {
-		return errors.New("refund not confirmed by observer")
+	refundHeight, refundBlock, e := confirmedBlock(*outbound, tx)
+	if e != nil {
+		return fmt.Errorf("refund: %w", e)
 	}
-	if !hashPattern.MatchString(tx.Blockhash) && tx.Height != nil {
-		if e = n.call("getblockhash", []any{*tx.Height}, &tx.Blockhash); e != nil {
-			return e
-		}
-	}
-	if !hashPattern.MatchString(tx.Blockhash) {
-		return errors.New("missing refund block hash")
-	}
-	var block struct {
-		Height        *uint32
-		Hash          string
-		Confirmations int
-		Tx            []string
-	}
-	if e = n.call("getblock", []any{tx.Blockhash, 1}, &block); e != nil {
-		return e
-	}
-	if block.Height == nil || !strings.EqualFold(block.Hash, tx.Blockhash) || block.Confirmations < 1 {
-		return errors.New("block not on active chain")
-	}
-	found := 0
-	for _, id := range block.Tx {
-		if strings.EqualFold(id, tx.Txid) {
-			found++
-		}
-	}
-	if found != 1 {
-		return errors.New("refund not uniquely included in block")
-	}
-	var canonical string
-	if e = n.call("getblockhash", []any{*block.Height}, &canonical); e != nil {
-		return e
-	}
-	if !strings.EqualFold(canonical, tx.Blockhash) {
-		return errors.New("block changed; wait for confirmation")
+	if depositHeight > refundHeight {
+		return errors.New("refund predates deposit")
 	}
 	if tx.Hex == "" {
 		if e = n.call("getrawtransaction", []any{*outbound, 0}, &tx.Hex); e != nil {
@@ -178,6 +202,10 @@ func run() error {
 	raw, e := hex.DecodeString(tx.Hex)
 	if e != nil || len(raw) == 0 {
 		return errors.New("raw transaction missing")
+	}
+	calculated, e := zec.TxidFromRaw(raw)
+	if e != nil || !strings.EqualFold(calculated, *outbound) {
+		return errors.New("raw refund transaction does not match the provider txid")
 	}
 	secret, e := io.ReadAll(io.LimitReader(os.Stdin, 1024))
 	if e != nil {
@@ -195,7 +223,7 @@ func run() error {
 	if e != nil {
 		return e
 	}
-	notes, e := zec.DecryptNotesInTx(phrase, zec.NetworkRegtest, raw, *block.Height)
+	notes, e := zec.DecryptNotesInTx(phrase, zec.NetworkRegtest, raw, refundHeight)
 	if e != nil {
 		return errors.New("local wallet could not scan raw refund")
 	}
@@ -210,28 +238,32 @@ func run() error {
 	if matches == 0 || sum != *amount {
 		return errors.New("missing or incorrect recipient amount")
 	}
-    if tx.Vin == nil || tx.Vout == nil || tx.ValueBalanceZat == nil {
-        return errors.New("observer did not return complete public transaction fields")
-    }
-    type publicOutput struct {
-        Index int `json:"n"`
-        ValueZat *uint64 `json:"valueZat"`
-        Script struct { Addresses []string `json:"addresses"` } `json:"scriptPubKey"`
-    }
-    outputs := make([]publicOutput,0,len(tx.Vout))
-    for _,entry := range tx.Vout {
-        var o publicOutput
-        if err:=json.Unmarshal(entry,&o);err!=nil || o.ValueZat==nil{return errors.New("transparent output value unavailable")}
-        outputs=append(outputs,o)
-    }
-    report := map[string]any{
-        "network":"zcash-regtest", "deposit_txid":strings.ToLower(*deposit),
-        "refund_txid":strings.ToLower(tx.Txid), "block_hash":strings.ToLower(tx.Blockhash),
-        "height":*block.Height, "confirmations":block.Confirmations,
-        "expected_address":wallet.Sapling, "received_zat":sum, "decrypted_matching_outputs":matches,
-        "receiver_pool":"sapling", "transparent_inputs":len(tx.Vin), "transparent_outputs":len(tx.Vout),
-        "vout_details":outputs, "public_sapling_balance_zat":tx.ValueBalanceZat,
-    }
+	if tx.Vin == nil || tx.Vout == nil || tx.ValueBalanceZat == nil {
+		return errors.New("observer did not return complete public transaction fields")
+	}
+	type publicOutput struct {
+		Index    int     `json:"n"`
+		ValueZat *uint64 `json:"valueZat"`
+		Script   struct {
+			Addresses []string `json:"addresses"`
+		} `json:"scriptPubKey"`
+	}
+	outputs := make([]publicOutput, 0, len(tx.Vout))
+	for _, entry := range tx.Vout {
+		var o publicOutput
+		if err := json.Unmarshal(entry, &o); err != nil || o.ValueZat == nil {
+			return errors.New("transparent output value unavailable")
+		}
+		outputs = append(outputs, o)
+	}
+	report := map[string]any{
+		"network": "zcash-regtest", "deposit_txid": strings.ToLower(*deposit),
+		"refund_txid": strings.ToLower(tx.Txid), "block_hash": strings.ToLower(refundBlock),
+		"height": refundHeight, "confirmations": tx.Confirmations,
+		"expected_address": wallet.Sapling, "received_zat": sum, "decrypted_matching_outputs": matches,
+		"receiver_pool": "sapling", "transparent_inputs": len(tx.Vin), "transparent_outputs": len(tx.Vout),
+		"vout_details": outputs, "public_sapling_balance_zat": tx.ValueBalanceZat,
+	}
 	enc := json.NewEncoder(os.Stdout)
 	enc.SetIndent("", "  ")
 	return enc.Encode(report)

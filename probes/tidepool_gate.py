@@ -60,11 +60,16 @@ def check(quote, state, deposit, outbound, receipt):
     txid = refund_hash(state)
     depid = deposit["txid"]
     require(HASH.fullmatch(depid) and depid != txid, "Deposit and refund must be different transactions")
+    require(any(leg.get("hash", "").lower() == depid for leg in details.get("originChainTxHashes", []))
+            and any(leg.get("hash", "").lower() == txid for leg in details.get("destinationChainTxHashes", [])),
+            "Provider did not link the deposit and refund transactions")
     confirmed_output(deposit, depid, terms["depositAddress"], expected)
     # Either the original deposit or its sweep can also appear in top-level hash lists.
     # Those lists alone do not identify a refund. Only the labelled native outbound is accepted.
     require(outbound.get("txid") == txid, "Supplied txid is not the provider's refund txid")
     vout = confirmed_output(outbound, txid, request["refundTo"], expected)
+    require(0 < int(deposit["blockHeight"]) <= int(outbound["blockHeight"]),
+            "Refund block predates the deposit")
     require(receipt is not None, "Independent local-wallet receipt is missing")
     require(receipt.get("network") == "test" and receipt.get("observedTxid") == txid
             and receipt.get("quoteCorrelationId") == quote["correlationId"] and receipt.get("depositTxid") == depid,
@@ -74,10 +79,9 @@ def check(quote, state, deposit, outbound, receipt):
     require(receipt.get("pool") == "transparent" and receipt.get("category") == "receive"
             and receipt.get("spendable") is True and int(receipt.get("confirmations") or 0) >= 1,
             "Wallet has not confirmed ownership of the transparent output")
-    if receipt.get("blockhash") is not None:
-        require(receipt["blockhash"] == outbound["blockHash"], "Wallet and observer disagree on block hash")
-    if receipt.get("blockheight") is not None:
-        require(int(receipt["blockheight"]) == int(outbound["blockHeight"]), "Wallet and observer disagree on height")
+    require(receipt.get("blockhash") == outbound["blockHash"], "Wallet and observer disagree on block hash")
+    require(int(receipt.get("blockheight") or 0) == int(outbound["blockHeight"]),
+            "Wallet and observer disagree on height")
     return {"order":quote["correlationId"], "deposit_txid":depid, "refund_txid":txid, "network":"zcash-testnet",
             "refund_zat":expected, "pool":"transparent", "vout":vout, "height":int(outbound["blockHeight"]),
             "block_hash":outbound["blockHash"], "public_amount_and_address":True, "recipient_confirmed":True}

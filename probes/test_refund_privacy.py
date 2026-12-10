@@ -131,29 +131,59 @@ class RefundPrivacyTests(unittest.TestCase):
             self.check_rule(TRANSPARENT, "unknown", "UNSUPPORTED_ADDRESS")
 
     def test_rule_10_shielded_supported(self):
+        self.provider["quoteAccepts"]["sapling"] = capability("documented")
         self.provider["refundOutputs"]["sapling"] = capability("verified-own-run")
         self.check_rule("sapling-test", "yes", "SHIELDED_SUPPORTED", ("sapling",))
 
     def test_rule_11_provider_cannot_send_shielded(self):
+        self.provider["quoteAccepts"]["sapling"] = capability("documented")
         self.provider["refundOutputs"]["sapling"] = capability("unsupported")
         self.check_rule("sapling-test", "risk", "PROVIDER_CANNOT_SEND_SHIELDED", ("sapling",))
 
     def test_rule_12_provider_capability_unknown(self):
-        self.check_rule("ua-test-s-o", "unknown", "PROVIDER_CAPABILITY_UNKNOWN", ("orchard", "sapling"))
+        self.check_rule("ua-test-s-o", "unknown", "PROVIDER_CAPABILITY_UNKNOWN", ("quote:unified", "orchard", "sapling"))
 
     def test_rule_13_ua_transparent_fallback(self):
         self.provider["refundOutputs"].update(sapling=capability("unsupported"), orchard=capability("unsupported"))
         self.check_rule("ua-test-t-s-o", "no", "UA_TRANSPARENT_FALLBACK", ("orchard", "sapling", "transparent"))
 
     def test_rule_14_shielded_supported(self):
+        self.provider["quoteAccepts"]["unified"] = capability("documented")
         self.provider["refundOutputs"]["sapling"] = capability("observed-public-record")
         self.provider["uaReceiverSelection"] = {"value": "shielded-preferred", **capability("verified-own-run")}
+        self.check_rule("ua-test-t-s-o", "unknown", "UA_RECEIVER_CHOICE_UNKNOWN",
+                        ("orchard", "sapling", "transparent"))
+        self.provider["refundOutputs"]["orchard"] = capability("documented")
         self.check_rule("ua-test-t-s-o", "yes", "SHIELDED_SUPPORTED", ("orchard", "sapling", "transparent"))
 
     def test_rule_15_ua_receiver_choice_unknown(self):
         self.provider["refundOutputs"]["sapling"] = capability("verified-own-run")
         self.check_rule("ua-test-t-s-o", "unknown", "UA_RECEIVER_CHOICE_UNKNOWN",
                         ("orchard", "sapling", "transparent"))
+
+    def test_unverified_unified_support_does_not_pass(self):
+        registry = privacy.load_providers(ROOT / "providers.json")
+        from probes.zcash_addr import _bech32_decode, _decode_unified, encode_unified
+
+        hrp, payload, _ = _bech32_decode(self.addresses["ua-test-s-o"])
+        address = encode_unified(_decode_unified(hrp, payload).items(), "u")
+        report = privacy.verdict(address, "maya-mainnet", registry)
+        self.assertEqual(report["canPromisePrivateRefund"], "unknown")
+
+    def test_receiver_selection_does_not_hide_unknown_receivers(self):
+        self.provider["quoteAccepts"]["unified"] = capability("documented")
+        self.provider["refundOutputs"]["sapling"] = capability("observed-public-record")
+        self.provider["uaReceiverSelection"] = {"value": "shielded-preferred", **capability("documented")}
+        info = privacy.classify(self.addresses["ua-test-s-o"])
+        info["hasUnknownReceivers"] = True
+        with patch.object(privacy, "classify", return_value=info):
+            self.check_rule("ua-test-s-o", "unknown", "UA_RECEIVER_CHOICE_UNKNOWN", ("orchard", "sapling"))
+
+    def test_documented_transparent_preference(self):
+        self.provider["quoteAccepts"]["unified"] = capability("documented")
+        self.provider["refundOutputs"]["sapling"] = capability("verified-own-run")
+        self.provider["uaReceiverSelection"] = {"value": "transparent-preferred", **capability("documented")}
+        self.check_rule("ua-test-t-s-o", "no", "UA_TRANSPARENT_FALLBACK", ("orchard", "sapling", "transparent"))
 
     def test_rule_order(self):
         self.provider["quoteAccepts"]["transparent"] = capability("unsupported")

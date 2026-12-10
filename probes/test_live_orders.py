@@ -8,7 +8,7 @@ import unittest
 
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT))
-from refund_check import run_check, saved_request, signed
+from refund_check import saved_request, signed
 from probes import tidepool_live as live
 
 
@@ -76,7 +76,16 @@ class LiveOrderTests(unittest.TestCase):
     def test_provider_short_refund_cannot_clear(self):
         status = self.get(live.BASE+'/v0/status?depositAddress='+self.address)
         status['swapDetails']['refundedAmount'] = '399999'
-        with self.assertRaisesRegex(ValueError, 'полный неполный депозит'):
+        for reason in ('PARTIAL_DEPOSIT', 'SWAP_FAILED'):
+            with self.subTest(reason=reason):
+                status['swapDetails']['refundReason'] = reason
+                with self.assertRaisesRegex(ValueError, 'сумма меньше депозита'):
+                    self.audit(self.wallet)
+
+    def test_refund_cannot_predate_the_deposit(self):
+        status = live.status_for(self.address, self.get)
+        self.get(live.SCAN + live.refund_hash(status))['blockHeight'] = 1
+        with self.assertRaisesRegex(ValueError, 'предшествует депозиту'):
             self.audit(self.wallet)
 
     def test_mixed_up_order(self):
@@ -98,9 +107,27 @@ class LiveOrderTests(unittest.TestCase):
             self.assertFalse(report['confirmedRefund'])
             self.assertEqual(report['checks']['received']['state'],'unknown')
 
+    def test_dry_quote_uses_only_signed_deadline(self):
+        self.quote['quoteRequest']['dry'] = True
+        now = datetime.fromisoformat(self.quote['quoteRequest']['deadline'].replace('Z', '+00:00'))
+        report = live.preflight(self.quote, lambda _: None, now=now)
+        self.assertTrue(report['expired'])
+        self.assertIsNone(report['depositAddress'])
+
+    def test_signature_prefix_is_required(self):
+        self.quote['signature'] = self.quote['signature'].split(':', 1)[1]
+        with self.assertRaisesRegex(ValueError, 'подпись'):
+            signed(self.quote)
+
     def test_native_wallet_record(self):
         receipt = {'txid':self.wallet['observedTxid'],'blockhash':self.wallet['blockhash'],'confirmations':2,
             'details':[{'category':'receive','address':self.wallet['address'],'amount':'0.004','vout':self.wallet['vout']}]}
         self.assertEqual(self.audit(receipt)['exitCode'], 0)
+        receipt['details'][0]['involvesWatchonly'] = True
+        self.assertEqual(self.audit(receipt)['exitCode'], 1)
+        receipt['details'][0]['involvesWatchonly'] = False
+        receipt['details'][0]['spendable'] = False
+        self.assertEqual(self.audit(receipt)['exitCode'], 1)
+        del receipt['details'][0]['spendable']
         receipt['details'][0]['amount']='0.00399999'
         self.assertEqual(self.audit(receipt)['exitCode'], 1)

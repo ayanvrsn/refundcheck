@@ -6,11 +6,12 @@ from pathlib import Path
 import sys
 from threading import Thread
 import unittest
+from unittest.mock import patch
 
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT))
 from probes import refund_privacy
-from refund_check import build_server
+from refund_check import build_server, comparison
 
 
 class ServerTests(unittest.TestCase):
@@ -99,17 +100,22 @@ class ServerTests(unittest.TestCase):
 
     def test_external_origin(self):
         status, _ = self.post({'preset': 'transparent-quote'}, '/api/demo', Origin='http://evil.example')
-        self.assertEqual(status, 422)
+        self.assertEqual(status, 403)
 
     def test_cross_site(self):
         status, _ = self.post({'preset': 'transparent-quote'}, '/api/demo', **{'Sec-Fetch-Site': 'cross-site'})
-        self.assertEqual(status, 422)
+        self.assertEqual(status, 403)
 
     def test_request_exceeding_size_limit(self):
-        status, _, _ = self.request(
-            'POST', '/api/check', b' ' * 200_001, {'Content-Type': 'application/json'},
+        # The size limit applies to the header, before the server reads the body.
+        status, _, body = self.request(
+            'POST', '/api/check', headers={
+                'Content-Type': 'application/json',
+                'Content-Length': '400001',
+            },
         )
         self.assertEqual(status, 422)
+        self.assertEqual(json.loads(body)['error'], 'Размер запроса превышает лимит или запрос пуст.')
 
     def test_evidence_path_traversal_is_rejected(self):
         for path in ('/evidence/../refund_check.py', '/evidence/tidepool/../../providers.json'):
@@ -121,3 +127,30 @@ class ServerTests(unittest.TestCase):
         status, headers, _ = self.request('GET', '/')
         self.assertEqual(status, 200)
         self.assertEqual(headers.get_content_type(), 'text/html')
+        self.assertEqual(headers['X-Frame-Options'], 'DENY')
+        self.assertIn("frame-ancestors 'none'", headers['Content-Security-Policy'])
+
+    def test_get_requires_local_origin(self):
+        for headers in (
+            {'Host': 'example.com'}, {'Origin': 'https://example.com'}, {'Sec-Fetch-Site': 'cross-site'},
+        ):
+            with self.subTest(headers=headers):
+                status, _, _ = self.request('GET', '/', headers=headers)
+                self.assertEqual(status, 403)
+
+    def test_historical_evidence_and_cached_comparison(self):
+        status, _, body = self.request('GET', '/evidence/maya-historical.json')
+        self.assertEqual(status, 200)
+        self.assertEqual(json.loads(body), json.loads((ROOT / 'evidence/maya-historical.json').read_bytes()))
+        with patch('refund_check.comparison', wraps=comparison) as compare:
+            first, _, a = self.request('GET', '/api/comparison')
+            second, _, b = self.request('GET', '/api/comparison')
+        self.assertEqual((first, second), (200, 200))
+        self.assertEqual(a, b)
+        compare.assert_called_once()
+
+    def test_refund_deposit_address_from_promise(self):
+        promise = json.loads((ROOT / 'examples/tidepool-promise.json').read_bytes())
+        status, body = self.post({'stage': 'refund', 'promise': promise})
+        self.assertEqual(status, 422)
+        self.assertIn('REFUNDCHECK_OFFLINE=1', body['error'])
