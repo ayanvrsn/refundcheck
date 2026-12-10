@@ -1,0 +1,289 @@
+"""Check Zcash refund terms before deposit, audit Tidepool refunds, or replay recorded evidence."""
+import argparse
+from datetime import datetime, timezone
+import hashlib
+from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+import json
+import os
+from pathlib import Path
+import shutil
+import subprocess
+import sys
+from urllib.parse import urlsplit
+
+from probes import maya_gate, tidepool_gate, tidepool_live as live
+
+ROOT = Path(__file__).resolve().parent
+
+
+def load(directory, name):
+    return json.loads((directory / (name + ".json")).read_bytes())
+
+
+def require(value, message):
+    if not value:
+        raise ValueError(message)
+
+
+def signed(quote):
+    for node in (os.getenv("REFUND_NODE"), "/Applications/ChatGPT.app/Contents/Resources/node", shutil.which("node")):
+        if not node or not Path(node).is_file():
+            continue
+        result = subprocess.run([node, str(ROOT / "probes/verify_quote.mjs"), '-'], input=json.dumps(quote).encode(),
+                                capture_output=True, timeout=10)
+        if result.returncode < 0:
+            continue
+        require(result.returncode == 0, "Недействительная подпись котировки Tidepool")
+        return
+    raise RuntimeError("Для проверки подписи Tidepool нужен Node.js; задайте REFUND_NODE")
+
+
+def transparent(directory):
+    quote, status, deposit, tx, wallet = [load(directory, n) for n in
+        ("quote", "status", "observer-deposit", "observer-refund", "wallet-receipt")]
+    signed(quote)
+    result = tidepool_gate.check(quote, status, deposit, tx, wallet)
+    compact = load(directory, "compact-refund")
+    require(compact["compactTxidInBlock"] is True and compact["network"] == "zcash-testnet"
+            and compact["txid"] == tx["txid"] and compact["blockHash"] == tx["blockHash"]
+            and compact["outputIndex"] == result["vout"] and compact["outputZats"] == result["refund_zat"]
+            and compact["decodedTransparentAddress"] == wallet["address"], "Не совпали данные второго наблюдателя")
+    return dict(provider="Tidepool", network="Zcash Testnet", version="Public testnet relayer",
+                orderId=result["order"], depositTxid=deposit["txid"], refundTxid=tx["txid"],
+                zats=result["refund_zat"], pool="transparent", height=result["height"],
+                confirmations=int(wallet["confirmations"]), transparentOutputs=int(tx["outputCount"]),
+                publicPoolDeltaZat=0, providerDisclosesRecipient=True, providerDisclosesAmount=True,
+                reason=status["swapDetails"]["refundReason"], receiverAddress=wallet["address"],
+                openOutputs=[{"n":o["vout_index"],"zats":int(o["value"]),"address":o["address"]} for o in tx["outputs"]],
+                recipientConfirmed=True, providerSource="/evidence/tidepool/status.json",
+                chainSource="/evidence/tidepool/observer-refund.json", walletSource="/evidence/tidepool/wallet-receipt.json",
+                liveProvider="https://www.usetidepool.tech/v0/status?depositAddress=" + quote["quote"]["depositAddress"],
+                liveChain="https://api.testnet.cipherscan.app/api/tx/" + tx["txid"])
+
+
+def shielded(directory):
+    order, status, wallet, tx, event = [load(directory, n) for n in
+        ("order", "maya-status", "wallet-and-observer", "observer-refund", "maya-refund-event")]
+    result = maya_gate.check(status, order["inboundTxid"], order["destination"], wallet)
+    require(result["refund_txid"] == order["outboundTxid"] and result["received_zat"] == order["refundAmountZat"],
+            "Параметры запуска расходятся с возвратом MAYA")
+    require(hashlib.sha256((directory / "maya-status.json").read_bytes()).hexdigest() == order["rawProviderSha256"],
+            "Снимок ответа MAYA изменён относительно записи запуска")
+    require(event["type"] == "refund" and event["attributes"]["id"].lower() == result["deposit_txid"]
+            and event["attributes"]["memo"] == status["tx"]["memo"], "Нет связанного события отмены MAYA")
+    require(tx["txid"] == result["refund_txid"] and tx["blockHash"] == wallet["block_hash"]
+            and tx["height"] == wallet["height"] and tx["confirmations"] >= 1 and tx["saplingOutputs"] > 0
+            and tx["network"] == "zcash-regtest" and tx["saplingValueBalanceZat"] == wallet["public_sapling_balance_zat"],
+            "Локальная квитанция не совпадает с независимым блоком Zcash")
+    require(len(tx["outputs"]) == wallet["transparent_outputs"], "Неполные открытые выходы")
+    return dict(provider="MAYAChain", network="Zcash regtest / MAYA mocknet", version=order["releaseTag"],
+                orderId=result["deposit_txid"], depositTxid=result["deposit_txid"], refundTxid=result["refund_txid"],
+                zats=result["received_zat"], pool="sapling", height=tx["height"], confirmations=wallet["confirmations"],
+                transparentOutputs=len(tx["outputs"]), publicPoolDeltaZat=-tx["saplingValueBalanceZat"],
+                providerDisclosesRecipient=True, providerDisclosesAmount=True, recipientConfirmed=True,
+                reason=event["attributes"]["reason"], receiverAddress=order["destination"],
+                openOutputs=[{"n":o["n"],"zats":o["valueZat"],"address":", ".join(o["addresses"])} for o in tx["outputs"]],
+                providerSource="/evidence/maya/maya-status.json", chainSource="/evidence/maya/observer-refund.json",
+                walletSource="/evidence/maya/wallet-and-observer.json")
+
+
+def comparison(evidence):
+    return {"checkedAt": datetime.now(timezone.utc).isoformat(), "cases": [
+        transparent(evidence / "tidepool"), shielded(evidence / "maya")]}
+
+
+def read_object(value):
+    require(isinstance(value, dict), "Ожидается объект JSON.")
+    return value
+
+
+def run_check(payload, evidence, get=live.fetch, dry=live.dry_example):
+    stage = payload.get('stage')
+    rules = payload.get('requirements', [])
+    require(isinstance(rules, list) and all(isinstance(x, str) and x in live.RULES for x in rules),
+            'Неизвестная политика проверки.')
+    if stage == 'preflight':
+        source = payload.get('source')
+        status = None
+        if source == 'example':
+            quote = dry(load(evidence / 'tidepool', 'quote'))
+        elif source == 'address':
+            status = live.status_for(payload.get('depositAddress'), get)
+            quote = status['quoteResponse']
+        elif source == 'file':
+            quote = read_object(payload.get('quote'))
+        else:
+            raise ValueError('Выберите источник котировки.')
+        return live.preflight(quote, signed, rules, status=status)
+    if stage == 'refund':
+        receipt = payload.get('receipt')
+        if receipt is not None:
+            read_object(receipt)
+        return live.inspect_order(payload.get('depositAddress'), signed, rules, receipt, get=get)
+    raise ValueError('Неизвестный режим.')
+
+
+def saved_request(bundle):
+    def get(url):
+        require(url in bundle['observations'], 'Нет сохранённого ответа для запрошенного источника.')
+        return bundle['observations'][url]
+    return get
+
+
+def status_text(report):
+    lines = [f"Tidepool · {report['stage']} · {report['decision'].upper()}"]
+    for check in report['checks'].values():
+        lines.append(f"{check['state'].upper():7} {check['test']} — {check['message']}")
+    if report.get('notice'):
+        lines.append(report['notice'])
+    return '\n'.join(lines)
+
+
+def serve(evidence, port):
+    class Handler(BaseHTTPRequestHandler):
+        def do_POST(self):
+            try:
+                require(self.path == '/api/check', 'Путь не найден.')
+                host = self.headers.get('Host', '')
+                require(host in (f'localhost:{self.server.server_port}', f'127.0.0.1:{self.server.server_port}')
+                        and self.headers.get('Origin', 'http://' + host) == 'http://' + host
+                        and self.headers.get('Sec-Fetch-Site') != 'cross-site', 'Проверку можно вызвать только локально.')
+                require(self.headers.get_content_type() == 'application/json', 'Требуется JSON.')
+                size = int(self.headers.get('Content-Length', 0))
+                require(0 < size <= 200_000, 'Размер запроса превышает лимит или запрос пуст.')
+                payload = read_object(json.loads(self.rfile.read(size)))
+                result = run_check(payload, evidence)
+                code = 200
+            except (KeyError, ValueError, TypeError, RuntimeError, OSError, subprocess.SubprocessError) as err:
+                result, code = {'error':str(err)}, 422
+            content = json.dumps(result, ensure_ascii=False).encode()
+            self.send_response(code)
+            self.send_header('Content-Type','application/json; charset=utf-8')
+            self.send_header('Content-Length', str(len(content)))
+            self.send_header('Cache-Control','no-store')
+            self.send_header('X-Content-Type-Options','nosniff')
+            self.end_headers()
+            self.wfile.write(content)
+
+        def do_GET(self):
+            path = urlsplit(self.path).path
+            try:
+                if path == "/api/comparison":
+                    content = json.dumps(comparison(evidence), ensure_ascii=False).encode()
+                    mime = "application/json"
+                elif path == "/":
+                    content = (ROOT / "index.html").read_bytes()
+                    mime = "text/html"
+                elif path.startswith("/evidence/"):
+                    rel = Path(path.removeprefix("/evidence/"))
+                    if len(rel.parts) != 2 or rel.parts[0] not in {"maya", "tidepool"} or rel.suffix != ".json":
+                        return self.send_error(404)
+                    asset = (evidence / rel).resolve()
+                    if not asset.is_relative_to(evidence.resolve()):
+                        return self.send_error(404)
+                    content = asset.read_bytes()
+                    mime = "application/json"
+                else:
+                    return self.send_error(404)
+                code = 200
+            except FileNotFoundError as err:
+                if path != "/api/comparison":
+                    return self.send_error(404)
+                code, mime, content = 422, "application/json", json.dumps({"error": "Нет снимка " + Path(err.filename).name}).encode()
+            except (ValueError, KeyError, TypeError, RuntimeError, OSError, subprocess.SubprocessError) as err:
+                code, mime, content = 422, "application/json", json.dumps({"error": str(err)}).encode()
+            self.send_response(code)
+            self.send_header("Content-Type", mime + "; charset=utf-8")
+            self.send_header("Content-Length", str(len(content)))
+            self.send_header("Cache-Control", "no-store")
+            self.send_header("Referrer-Policy", "no-referrer")
+            self.send_header("X-Content-Type-Options", "nosniff")
+            self.end_headers()
+            self.wfile.write(content)
+        def log_message(self,*args):
+            pass
+    with ThreadingHTTPServer(("127.0.0.1", port), Handler) as server:
+        print(f"http://127.0.0.1:{server.server_port}/", flush=True)
+        server.serve_forever()
+
+
+def main():
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("command", choices=("verify","serve","preflight","audit"))
+    parser.add_argument("--evidence", type=Path, default=ROOT/"evidence")
+    parser.add_argument("--json", action="store_true")
+    parser.add_argument("--port", type=int, default=4325)
+    source = parser.add_mutually_exclusive_group()
+    source.add_argument('--quote', type=Path, help='Файл подписанной котировки (preflight)')
+    source.add_argument('--deposit-address', help='Депозитный адрес заказа Tidepool Zcash testnet')
+    source.add_argument('--dry-example', action='store_true', help='Свежая пробная подписанная котировка без депозита')
+    source.add_argument('--replay', type=Path, help='Повторить сохранённую проверку заказа без сети')
+    parser.add_argument('--wallet', type=Path, help='Локальная квитанция или JSON gettransaction')
+    parser.add_argument('--require', dest='rules', action='append', choices=live.RULES, default=[])
+    parser.add_argument('--save', type=Path, help='Записать новый файл ответов провайдера и узла для audit --replay')
+    parser.add_argument('--case', choices=('maya','tidepool'), help='Выбрать один записанный пример в verify')
+    args = parser.parse_args()
+    try:
+        if args.command in ('verify', 'serve'):
+            require(not any((args.quote, args.deposit_address, args.dry_example, args.replay, args.wallet, args.save)),
+                    'Для проверки своего заказа выберите preflight или audit.')
+        if args.command == 'serve':
+            require(not (args.rules or args.case), 'Политика задаётся в форме на экране проверки.')
+            serve(args.evidence, args.port)
+            return 0
+        if args.command == 'verify':
+            if args.case:
+                data = {'cases':[(shielded if args.case == 'maya' else transparent)(args.evidence / args.case)]}
+            else:
+                data = comparison(args.evidence)
+            decisions = []
+            for case in data['cases']:
+                states = {'shielded': case['pool'] == 'sapling', 'received': case['recipientConfirmed'],
+                          'provider-private': not (case['providerDisclosesRecipient'] or case['providerDisclosesAmount'])}
+                case['policy'] = {r: ('pass' if states[r] else 'fail') for r in args.rules}
+                case['decision'] = 'fail' if 'fail' in case['policy'].values() else 'pass'
+                decisions.append(case['decision'])
+            if args.json:
+                print(json.dumps(data, ensure_ascii=False, indent=2))
+            else:
+                for case in data['cases']:
+                    print(f"{case['decision'].upper()}  {case['provider']}  {case['pool']}  {case['zats']} zat  block {case['height']}  {case['policy']}")
+            return int('fail' in decisions)
+        require(not args.case, '--case применяется к verify.')
+        observations = {}
+        def record_get(url):
+            value = live.fetch(url)
+            observations[url] = value
+            return value
+        receipt = read_object(json.loads(args.wallet.read_bytes())) if args.wallet else None
+        if args.command == 'preflight':
+            require(not(args.save or args.replay or args.wallet), '--save, --replay и --wallet применяются к audit.')
+            src = 'file' if args.quote else 'address' if args.deposit_address else 'example' if args.dry_example else None
+            report = run_check({'stage':'preflight','requirements':args.rules,'source':src,'depositAddress':args.deposit_address,
+                                'quote':json.loads(args.quote.read_bytes()) if args.quote else None}, args.evidence)
+        else:
+            require(not(args.quote or args.dry_example), 'audit принимает --deposit-address или --replay.')
+            address = args.deposit_address
+            get = record_get
+            if args.replay:
+                require(not args.save, 'Для повтора укажите только --replay и при необходимости --wallet.')
+                bundle = read_object(json.loads(args.replay.read_bytes()))
+                require(bundle.get('schema') == 'refundcheck/tidepool-audit/v1','Неизвестный формат записи.')
+                address, get = bundle['depositAddress'], saved_request(bundle)
+            require(address, 'Укажите --deposit-address или --replay.')
+            report = run_check({'stage':'refund','depositAddress':address,'requirements':args.rules,'receipt':receipt},
+                               args.evidence, get=get)
+            if args.save:
+                # Only responses already available on the public testnet; wallet files stay separate.
+                with args.save.open('x', encoding='utf8') as out:
+                    json.dump({'schema':'refundcheck/tidepool-audit/v1','depositAddress':address,
+                               'observations':observations}, out, ensure_ascii=False, indent=2)
+        print(json.dumps(report,ensure_ascii=False,indent=2) if args.json else status_text(report))
+        return report['exitCode']
+    except (ValueError, KeyError, TypeError, RuntimeError, OSError, subprocess.SubprocessError) as err:
+        print("Проверка не пройдена:",err,file=sys.stderr)
+        return 2
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())

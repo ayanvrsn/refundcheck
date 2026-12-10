@@ -1,0 +1,12 @@
+{
+  "network": "regtest",
+  "provider": "MAYAChain mocknet",
+  "releaseTag": "v1.129.0",
+  "releaseCommit": "6d8d6bf1012a87da0915b64867b970408970d040",
+  "fixture": "NewZECRefundActor(BaseAsset, Sapling)",
+  "inboundTxid": "f981ce6775235b309b9fe7ec25a1d9cf8a69792d1d4fd3906665eb3eadf9a60d",
+  "outboundTxid": "c2b28b21e1982bef595c00c70303cb3db71635d6c67bf5422b592a297c969eed",
+  "destination": "zregtestsapling1zy0jm0y84m6ge5f28h6ptqsgyxhjsnkdrlq7s7wj3pgx58l4mp6vwwep7ym2kqpe9w8pvycpjjh",
+  "refundAmountZat": 40305000,
+  "rawProviderSha256": "9ae578a10bede7c2b38f1f1fc60f2a7f1e6ca07e0749264a0182de13fe6b7c06"
+}

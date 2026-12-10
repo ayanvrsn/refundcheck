@@ -1,0 +1,28 @@
+name: Refund contract
+on: [push, pull_request]
+permissions:
+  contents: read
+jobs:
+  refund-check:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - name: Verify both captures and failure cases
+        run: |
+          python3 -m unittest discover -s probes
+          python3 refund_check.py verify
+      - name: Require shielded receipt for the MAYA test route
+        run: python3 refund_check.py verify --case maya --require shielded --require received
+      - name: Require a wallet-confirmed receipt for Tidepool
+        run: python3 refund_check.py audit --replay examples/tidepool-audit.json --wallet evidence/tidepool/wallet-receipt.json --require received
+      - name: Transparent quote must never pass a shielded-only policy
+        run: |
+          status=0
+          python3 refund_check.py preflight --quote examples/new-unfunded-quote.json --require shielded || status=$?
+          test "$status" -eq 1

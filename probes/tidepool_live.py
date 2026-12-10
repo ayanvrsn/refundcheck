@@ -1,0 +1,198 @@
+"""Read-only order inspection and signed dry quotes for Tidepool's native Zcash testnet route."""
+from datetime import datetime, timedelta, timezone
+from decimal import Decimal, InvalidOperation
+from hashlib import sha256
+import json
+from urllib.error import HTTPError, URLError
+from urllib.parse import urlencode, urlsplit
+from urllib.request import Request, build_opener, HTTPRedirectHandler
+
+from .tidepool_gate import HASH, TAZ, refund_hash, confirmed_output, require
+
+BASE = 'https://www.usetidepool.tech'
+SCAN = 'https://api.testnet.cipherscan.app/api/tx/'
+B58 = '123456789ABCDEFGHJKLMNPQRSTUVWXYZabcdefghijkmnopqrstuvwxyz'
+RULES = ('shielded', 'provider-private', 'received')
+
+
+def transparent(address):
+    if not isinstance(address, str) or not address.startswith(('tm', 't2')) or not 32 <= len(address) <= 36:
+        return False
+    try:
+        value = 0
+        for char in address:
+            value = value * 58 + B58.index(char)
+        raw = value.to_bytes(26, 'big')
+    except (ValueError, OverflowError):
+        return False
+    return raw[:2] in (b'\x1d\x25', b'\x1c\xba') and sha256(sha256(raw[:-4]).digest()).digest()[:4] == raw[-4:]
+
+
+class NoRedirect(HTTPRedirectHandler):
+    def redirect_request(self, *args):
+        return None
+
+
+def fetch(url, payload=None):
+    req = Request(url, None if payload is None else json.dumps(payload).encode(),
+                  {'Content-Type': 'application/json', 'Accept': 'application/json', 'User-Agent': 'RefundCheck/1.0'})
+    try:
+        with build_opener(NoRedirect()).open(req, timeout=12) as response:
+            blob = response.read(2_000_001)
+        require(len(blob) <= 2_000_000, 'Слишком большой ответ узла.')
+        result = json.loads(blob)
+        require(isinstance(result, dict), 'Неизвестный формат ответа узла.')
+        return result
+    except HTTPError as exc:
+        raise ValueError(f'Внешний сервис вернул HTTP {exc.code}. Проверьте адрес заказа и доступность сервиса.') from None
+    except (URLError, TimeoutError) as exc:
+        raise ValueError('Внешний сервис недоступен. Повторите проверку позже.') from exc
+
+
+def status_for(address, get=fetch):
+    require(transparent(address), 'Введите прозрачный депозитный адрес заказа Zcash testnet (tm… или t2…).')
+    response = get(BASE + '/v0/status?' + urlencode({'depositAddress': address}))
+    quote = response['quoteResponse']
+    require(quote['quote'].get('depositAddress') == address and quote['quoteRequest'].get('dry') is False,
+            'Ответ провайдера не соответствует запрошенному депозиту.')
+    require(quote.get('correlationId') and quote['correlationId'] == response.get('correlationId'),
+            'Идентификаторы статуса и заказа расходятся.')
+    return response
+
+
+def dry_example(example):
+    # Uses public fixture addresses only. This endpoint never accepts a funding request.
+    request = {**example['quoteRequest'], 'dry': True, 'deadline':
+               (datetime.now(timezone.utc) + timedelta(minutes=12)).isoformat(timespec='seconds')}
+    result = fetch(BASE + '/v0/quote', request)
+    require(all(result['quoteRequest'].get(k) == v for k, v in request.items() if k != 'deadline'),
+            'Ответ отличается от запрошенной пробной котировки.')
+    return result
+
+
+def row(test, state, message):
+    return {'test': test, 'state': state, 'message': message}
+
+
+def preflight(quote, verify, requirements=(), now=None, status=None):
+    verify(quote)
+    req, terms = quote['quoteRequest'], quote['quote']
+    require(req['originAsset'] == TAZ and req['refundType'] == 'ORIGIN_CHAIN' and req['depositType'] == 'ORIGIN_CHAIN',
+            'Поддерживается возврат нативного TAZ на исходную сеть Tidepool.')
+    require(isinstance(req.get('dry'), bool) and isinstance(req.get('refundTo'), str) and req['refundTo'],
+            'У котировки нет типа или адреса возврата.')
+    if not req['dry']:
+        require(transparent(terms.get('depositAddress')), 'Некорректный депозитный адрес котировки.')
+    expiry = datetime.fromisoformat((terms.get('deadline') or req['deadline']).replace('Z', '+00:00'))
+    require(expiry.tzinfo is not None, 'В котировке не указан часовой пояс.')
+    expired = expiry <= (now or datetime.now(timezone.utc))
+    already_started = status is not None and status.get('status') != 'PENDING_DEPOSIT'
+
+    known = transparent(req['refundTo'])
+    results = {
+        'shielded': row('Защищённое получение', 'fail' if known else 'unknown',
+                        'Адрес возврата прозрачный. Адрес и сумма выхода будут открыты при возврате на него.'
+                        if known else 'Тип получателя не подтверждён адаптером. Выбор выхода неизвестен.'),
+        'provider-private': row('Условия скрыты в публичном ответе провайдера',
+                                'fail' if status is not None else 'unknown',
+                                'Публичный запрос статуса по депозитному адресу раскрывает refundTo и параметры котировки.'
+                                if status is not None else 'Котировка содержит адрес, но доступность публичного статуса не проверена.'),
+        'received': row('Получение подтверждено кошельком', 'unknown', 'Для этого нужна состоявшаяся возвратная транзакция и запись кошелька.')
+    }
+    report = {'stage':'preflight', 'order':quote.get('correlationId'), 'dry':req['dry'], 'expired':expired,
+              'deadline':expiry.isoformat(), 'alreadyStarted':already_started, 'providerStatus':status.get('status') if status else None,
+              'quoteAmountZats':int(terms['amountIn']), 'refundTo':req['refundTo'],
+              'depositAddress':terms.get('depositAddress'), 'checks':results, 'signatureVerified':True}
+    if expired:
+        report['notice'] = 'Срок котировки истёк. Доступна только проверка ранее объявленных условий.'
+    elif already_started:
+        report['notice'] = 'Заказ уже обрабатывался. Здесь показаны условия исходной котировки.'
+    elif req['dry']:
+        report['notice'] = 'Свежий расчёт Tidepool без создания заказа или депозита.'
+    return evaluate(report, requirements)
+
+
+def evaluate(report, requirements):
+    requirements = list(dict.fromkeys(requirements))
+    require(all(r in RULES for r in requirements), 'Неизвестное требование политики.')
+    checks = [report['checks'][r]['state'] for r in requirements]
+    invalid = any(c == 'fail' for c in checks)
+    incomplete = any(c == 'unknown' for c in checks) or (report['stage'] == 'preflight' and (report['expired'] or report['alreadyStarted']))
+    report.update(requirements=requirements, decision='fail' if invalid else 'unknown' if incomplete else
+                  'pass' if requirements else 'observed', exitCode=1 if invalid else 2 if incomplete else 0)
+    return report
+
+
+def wallet_check(receipt, address, txid, vout, expected, observer, order, deposits):
+    if receipt is None:
+        return row('Получение подтверждено кошельком', 'unknown', 'Добавьте локальную квитанцию или экспорт gettransaction.')
+    try:
+        if 'schema' in receipt:
+            valid = (receipt['schema'] == 'zcash-wallet-observation/v1' and receipt['network'] == 'test'
+                     and receipt['quoteCorrelationId'] == order and receipt['depositTxid'] in deposits
+                     and receipt['pool'] == 'transparent' and receipt['category'] == 'receive'
+                     and receipt['observedTxid'] == txid and receipt['address'] == address
+                     and type(receipt['amountZat']) is int and receipt['amountZat'] == expected
+                     and receipt['vout'] == vout and receipt.get('spendable') is True)
+        else:
+            def correct(detail):
+                return (detail.get('category') == 'receive' and detail.get('address') == address
+                        and detail.get('vout') == vout and Decimal(str(detail['amount'])) * 10**8 == expected)
+            valid = receipt['txid'].lower() == txid and sum(correct(d) for d in receipt['details']) == 1
+        valid = (valid and int(receipt['confirmations']) >= 1 and receipt['blockhash'] == observer['blockHash'])
+        if receipt.get('blockheight') is not None:
+            valid = valid and int(receipt['blockheight']) == int(observer['blockHeight'])
+    except (KeyError, TypeError, ValueError, InvalidOperation):
+        valid = False
+    return row('Получение подтверждено кошельком', 'pass' if valid else 'fail',
+               'Получающий кошелёк зафиксировал точный выход, сумму и блок.' if valid else
+               'Локальная запись не подтверждает txid, выход, сумму и блок этого возврата.')
+
+
+def inspect_order(address, verify, requirements, receipt=None, get=fetch):
+    status = status_for(address, get)
+    quote = status['quoteResponse']
+    report = preflight(quote, verify, status=status)
+    report.update(stage='refund', notice='', confirmedRefund=False)
+    state = status['status']
+    # A SUCCESS with refundedAmount is often change/excess, not a cancelled order.
+    if state not in ('REFUNDED', 'FAILED') or not status.get('swapDetails', {}).get('refundedAmount'):
+        for key in ('received','shielded'):
+            report['checks'][key] = row(report['checks'][key]['test'], 'unknown',
+                f'Статус {state}. Подтверждённый возврат неисполненного заказа пока не установлен.')
+        return evaluate(report, requirements)
+    details = status['swapDetails']
+    amount = int(details['refundedAmount'])
+    require(amount > 0 and amount <= int(details['depositedAmount']), 'Некорректная сумма возврата.')
+    if details.get('refundReason') == 'PARTIAL_DEPOSIT':
+        require(amount == int(details['depositedAmount']), 'Tidepool должен вернуть полный неполный депозит.')
+    txid = refund_hash(status)
+    listed = lambda field: {leg['hash'].lower() for leg in details.get(field, [])}
+    deposits = listed('originChainTxHashes')
+    require(0 < len(deposits) <= 16 and all(HASH.fullmatch(h) for h in deposits),
+            'Невозможно однозначно проверить список исходных депозитов.')
+    require(txid in listed('destinationChainTxHashes') and txid not in deposits,
+            'Исходящий возврат не подтверждён провайдером или совпал с депозитом.')
+    for leg in status.get('tidepool', {}).get('explorer', []):
+        if 'sweep' in leg.get('label','').lower():
+            require(urlsplit(leg['url']).path.rstrip('/').split('/')[-1].lower() != txid,
+                    'Вместо возврата указан перевод в казначейство.')
+    credited = 0
+    for h in deposits:
+        tx = get(SCAN + h)
+        require(tx['txid'] == h and tx['isCanonical'] is True and tx['status'] == 'confirmed'
+                and int(tx['confirmations']) >= 1, 'Депозит ещё не подтверждён узлом Zcash.')
+        parts = [int(o['value']) for o in tx['outputs'] if o.get('address') == address]
+        require(parts, 'Транзакция депозита не платит на адрес заказа.')
+        credited += sum(parts)
+    require(credited == int(details['depositedAmount']), 'Внесённая сумма не совпала с данными сети.')
+    chain = get(SCAN + txid)
+    to = quote['quoteRequest']['refundTo']
+    require(transparent(to), 'Проверка фактического выхода поддерживает прозрачный маршрут Tidepool.')
+    vout = confirmed_output(chain, txid, to, amount)
+    report['checks']['shielded'] = row('Защищённое получение','fail','Возврат найден в открытом выходе Zcash. Адрес и сумма публичны.')
+    report['checks']['received'] = wallet_check(receipt, to, txid, vout, amount, chain, report['order'], deposits)
+    report.update(confirmedRefund=True, reason=details.get('refundReason'), refundTxid=txid,
+                  depositTxids=sorted(deposits), refundZats=amount, vout=vout, height=int(chain['blockHeight']),
+                  blockHash=chain['blockHash'], confirmations=int(chain['confirmations']), chainSource=SCAN + txid)
+    return evaluate(report, requirements)

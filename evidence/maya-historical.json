@@ -1,0 +1,27 @@
+{
+  "source": "https://midgard.mayachain.info/v2/actions?txid=1B1444731773450DACA6B29A5F4285032ED48D3860985D3000B0C1CE8D82F8C2",
+  "case": "historical public observation; not our run",
+  "provider_action": "refund",
+  "provider_status": "success",
+  "inbound": "1b1444731773450daca6b29a5f4285032ed48d3860985d3000b0c1ce8d82f8c2",
+  "refund_txid": "ddb323851533df3145bcba2758a11f90778f48164093088292ff7b0decb38f72",
+  "provider_outbound_address_type": "Sapling",
+  "provider_refund_zats": 3955114,
+  "independent_node": "zec.rocks:443",
+  "zcash_block": 3548558,
+  "zcash_block_hash": "00000000001b9ab685deab7a2703bd537b25b07bad1f335b3bff7ca2e8dda8b4",
+  "compact_block_includes_txid": true,
+  "local_receiver_receipt": null,
+  "decoded_source": "https://api.mainnet.cipherscan.app/api/tx/ddb323851533df3145bcba2758a11f90778f48164093088292ff7b0decb38f72",
+  "transaction": {
+    "size_bytes": 2175,
+    "sapling_outputs_in_compact_block": 2,
+    "public_net_into_sapling_zat": 3955114,
+    "transparent_input_zat": 195152082,
+    "transparent_output_zat": 191181968,
+    "fee_zat": 15000
+  },
+  "provider_publishes_amount_and_destination": true,
+  "public_pool_delta_equals_provider_refund": true,
+  "verdict": "Recipient not independently verified: no wallet receipt. Pool delta is public; it is not an individual decrypted note."
+}

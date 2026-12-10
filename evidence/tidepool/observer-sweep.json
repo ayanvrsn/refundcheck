@@ -1,0 +1,63 @@
+{
+  "txid": "7762aed0a54d2e3e5aa1d1a11f7137b904672ec451a2db621bd0c1ce7a4842b5",
+  "blockHeight": "4720898",
+  "blockHash": "00029413ac4def865dbed231c7adbaca1f0db092f8ff2829df1ef64db4094b74",
+  "blockTime": "1796890899",
+  "confirmations": 9,
+  "isCanonical": true,
+  "status": "confirmed",
+  "size": 207,
+  "version": 5,
+  "locktime": "0",
+  "expiryHeight": 4721096,
+  "valueBalance": 0,
+  "valueBalanceZat": "0",
+  "valueBalanceSapling": 0,
+  "valueBalanceSaplingZat": "0",
+  "valueBalanceOrchard": 0,
+  "valueBalanceOrchardZat": "0",
+  "valueBalanceIronwood": 0,
+  "valueBalanceIronwoodZat": "0",
+  "valueBalanceSprout": 0,
+  "valueBalanceSproutZat": "0",
+  "fee": 0.0001,
+  "feeZat": "10000",
+  "zip233AmountZat": null,
+  "totalInput": 0.004,
+  "totalInputZat": "400000",
+  "totalOutput": 0.0039,
+  "totalOutputZat": "390000",
+  "isCoinbase": false,
+  "hasSapling": false,
+  "hasOrchard": false,
+  "hasIronwood": false,
+  "hasSprout": false,
+  "orchardActions": 0,
+  "ironwoodActions": 0,
+  "saplingSpendCount": 0,
+  "saplingOutputCount": 0,
+  "inputs": [
+    {
+      "prev_txid": "2afe58b3676af4ea22798a887663671985aec1ca1d32dfa931fc691187280fc4",
+      "prev_vout": 0,
+      "address": "tmDJcnTm2yF3nmMVSADcvKzeGFpjY952B7A",
+      "value": "400000",
+      "vout_index": 0
+    }
+  ],
+  "outputs": [
+    {
+      "address": "tmQHJUqvNXfXD4DqVm2ohTtfCKCZa83EPt5",
+      "value": "390000",
+      "vout_index": 0,
+      "spent": false
+    }
+  ],
+  "inputCount": 1,
+  "outputCount": 1,
+  "coinbaseHex": null,
+  "coinbaseText": null,
+  "bridge": null,
+  "zip318": null,
+  "stakingAction": null
+}

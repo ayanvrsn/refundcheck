@@ -1,0 +1,242 @@
+{
+  "schema": "refundcheck/tidepool-audit/v1",
+  "depositAddress": "tmDJcnTm2yF3nmMVSADcvKzeGFpjY952B7A",
+  "observations": {
+    "https://www.usetidepool.tech/v0/status?depositAddress=tmDJcnTm2yF3nmMVSADcvKzeGFpjY952B7A": {
+      "correlationId": "70033178-1b04-4141-aac2-525affd7d724",
+      "quoteResponse": {
+        "correlationId": "70033178-1b04-4141-aac2-525affd7d724",
+        "timestamp": "2026-12-10T08:16:36.359Z",
+        "quoteRequest": {
+          "dry": false,
+          "swapType": "EXACT_INPUT",
+          "slippageTolerance": 100,
+          "originAsset": "nep141:zec.tp-omft.testnet",
+          "destinationAsset": "nep141:usdc.tidepool-sandbox.testnet",
+          "amount": "500000",
+          "depositType": "ORIGIN_CHAIN",
+          "refundType": "ORIGIN_CHAIN",
+          "refundTo": "tmCUcKPic7uE55G5mdFvnBR4bcMdNX1xk5x",
+          "recipient": "63e3a860e6e5cb6518809bfdd895833abe802e14e1748e2dc3c2193e2741dc68",
+          "recipientType": "INTENTS",
+          "deadline": "2026-12-10T08:28:35Z"
+        },
+        "quote": {
+          "amountIn": "500000",
+          "amountInFormatted": "0.005",
+          "amountInUsd": "3.9674",
+          "minAmountIn": "500000",
+          "amountOut": "3947928",
+          "amountOutFormatted": "3.947928",
+          "amountOutUsd": "3.9495",
+          "minAmountOut": "3908448",
+          "timeEstimate": 60,
+          "depositAddress": "tmDJcnTm2yF3nmMVSADcvKzeGFpjY952B7A",
+          "deadline": "2026-12-10T08:28:35.000Z",
+          "timeWhenInactive": "2026-12-10T08:28:35.000Z"
+        },
+        "signature": "ed25519:3BFVfh2oJQGv1FqTyWSe3XKQxvspEDHnT9yM4etSEqJQeBSQY3a2hMBLa19inev1aCTzTETNQ5s6TvAQgcYk2AQV"
+      },
+      "status": "REFUNDED",
+      "updatedAt": "2026-12-10T08:28:40.997Z",
+      "swapDetails": {
+        "intentHashes": [
+          "BcptGAwxUfH4Mj9QqbDjX8CPRo4vQBcwhm4VA9re8BD8"
+        ],
+        "nearTxHashes": [
+          "8Lkd5EKrb3Yv2shdLc9HhzB3qYWaMWsVPYpuUuEY9TPD",
+          "G2HkNiCx866J2iQ6wJMgxPw7oKhBTqw6zbxHW58Rq9Bf",
+          "7aqK4m6ME3yZiVXfKAMnt1wtAGqMGC9VbphfQNY2gFVA"
+        ],
+        "originChainTxHashes": [
+          {
+            "hash": "2afe58b3676af4ea22798a887663671985aec1ca1d32dfa931fc691187280fc4",
+            "explorerUrl": "https://blockexplorer.one/zcash/testnet/tx/2afe58b3676af4ea22798a887663671985aec1ca1d32dfa931fc691187280fc4"
+          }
+        ],
+        "destinationChainTxHashes": [
+          {
+            "hash": "7aqK4m6ME3yZiVXfKAMnt1wtAGqMGC9VbphfQNY2gFVA",
+            "explorerUrl": "https://testnet.nearblocks.io/txns/7aqK4m6ME3yZiVXfKAMnt1wtAGqMGC9VbphfQNY2gFVA"
+          },
+          {
+            "hash": "86e7fe13deff6a5b99b729caac1b43cb6f238a86b1a5580992edcfaa69ffd27a",
+            "explorerUrl": "https://blockexplorer.one/zcash/testnet/tx/86e7fe13deff6a5b99b729caac1b43cb6f238a86b1a5580992edcfaa69ffd27a"
+          }
+        ],
+        "depositedAmount": "400000",
+        "depositedAmountFormatted": "0.004",
+        "depositedAmountUsd": "3.1739",
+        "refundedAmount": "400000",
+        "refundedAmountFormatted": "0.004",
+        "refundedAmountUsd": "3.1739",
+        "refundReason": "PARTIAL_DEPOSIT",
+        "withdrawFee": "0"
+      },
+      "tidepool": {
+        "explorer": [
+          {
+            "label": "sweep deposit address into treasury (Zcash Testnet)",
+            "url": "https://blockexplorer.one/zcash/testnet/tx/7762aed0a54d2e3e5aa1d1a11f7137b904672ec451a2db621bd0c1ce7a4842b5"
+          },
+          {
+            "label": "mint bridged ZEC (Zcash Testnet deposit)",
+            "url": "https://testnet.nearblocks.io/txns/8Lkd5EKrb3Yv2shdLc9HhzB3qYWaMWsVPYpuUuEY9TPD"
+          },
+          {
+            "label": "credit deposit into verifier (ft_transfer_call)",
+            "url": "https://testnet.nearblocks.io/txns/G2HkNiCx866J2iQ6wJMgxPw7oKhBTqw6zbxHW58Rq9Bf"
+          },
+          {
+            "label": "refund",
+            "url": "https://testnet.nearblocks.io/txns/7aqK4m6ME3yZiVXfKAMnt1wtAGqMGC9VbphfQNY2gFVA"
+          },
+          {
+            "label": "refund payout on Zcash Testnet",
+            "url": "https://blockexplorer.one/zcash/testnet/tx/86e7fe13deff6a5b99b729caac1b43cb6f238a86b1a5580992edcfaa69ffd27a"
+          }
+        ],
+        "intentsAccount": "8aa65cb1ac0a42a53db34fc7da1ae3533967bdb1354f81a131be0045cbe9fe61",
+        "note": "Zcash RPC 429"
+      }
+    },
+    "https://api.testnet.cipherscan.app/api/tx/2afe58b3676af4ea22798a887663671985aec1ca1d32dfa931fc691187280fc4": {
+      "txid": "2afe58b3676af4ea22798a887663671985aec1ca1d32dfa931fc691187280fc4",
+      "blockHeight": "4720896",
+      "blockHash": "00101043a9377775f9d75e79a4afead23ebca92fec34a65e641125957c9aacb6",
+      "blockTime": "1796890810",
+      "confirmations": 272,
+      "isCanonical": true,
+      "status": "confirmed",
+      "size": 242,
+      "version": 6,
+      "locktime": "0",
+      "expiryHeight": 4721012,
+      "valueBalance": 0,
+      "valueBalanceZat": "0",
+      "valueBalanceSapling": 0,
+      "valueBalanceSaplingZat": "0",
+      "valueBalanceOrchard": 0,
+      "valueBalanceOrchardZat": "0",
+      "valueBalanceIronwood": 0,
+      "valueBalanceIronwoodZat": "0",
+      "valueBalanceSprout": 0,
+      "valueBalanceSproutZat": "0",
+      "fee": 0.0001,
+      "feeZat": "10000",
+      "zip233AmountZat": null,
+      "totalInput": 0.02,
+      "totalInputZat": "2000000",
+      "totalOutput": 0.0199,
+      "totalOutputZat": "1990000",
+      "isCoinbase": false,
+      "hasSapling": false,
+      "hasOrchard": false,
+      "hasIronwood": false,
+      "hasSprout": false,
+      "orchardActions": 0,
+      "ironwoodActions": 0,
+      "saplingSpendCount": 0,
+      "saplingOutputCount": 0,
+      "inputs": [
+        {
+          "prev_txid": "d1d868495d5e11a6d5429f25f261f4b412b560ae460d1b25e6d6f63780b44dab",
+          "prev_vout": 0,
+          "address": "tmCUcKPic7uE55G5mdFvnBR4bcMdNX1xk5x",
+          "value": "2000000",
+          "vout_index": 0
+        }
+      ],
+      "outputs": [
+        {
+          "address": "tmDJcnTm2yF3nmMVSADcvKzeGFpjY952B7A",
+          "value": "400000",
+          "vout_index": 0,
+          "spent": true
+        },
+        {
+          "address": "tmBsev4CtyyfAtkVdsPupV2jBKH7G6fn4An",
+          "value": "1590000",
+          "vout_index": 1,
+          "spent": false
+        }
+      ],
+      "inputCount": 1,
+      "outputCount": 2,
+      "coinbaseHex": null,
+      "coinbaseText": null,
+      "bridge": null,
+      "zip318": null,
+      "stakingAction": null
+    },
+    "https://api.testnet.cipherscan.app/api/tx/86e7fe13deff6a5b99b729caac1b43cb6f238a86b1a5580992edcfaa69ffd27a": {
+      "txid": "86e7fe13deff6a5b99b729caac1b43cb6f238a86b1a5580992edcfaa69ffd27a",
+      "blockHeight": "4720905",
+      "blockHash": "000917452ea0abb3d318b6d45fbb9b759db993aab6d9c8c054d5820d32aa2cff",
+      "blockTime": "1796891321",
+      "confirmations": 263,
+      "isCanonical": true,
+      "status": "confirmed",
+      "size": 240,
+      "version": 5,
+      "locktime": "0",
+      "expiryHeight": 4721104,
+      "valueBalance": 0,
+      "valueBalanceZat": "0",
+      "valueBalanceSapling": 0,
+      "valueBalanceSaplingZat": "0",
+      "valueBalanceOrchard": 0,
+      "valueBalanceOrchardZat": "0",
+      "valueBalanceIronwood": 0,
+      "valueBalanceIronwoodZat": "0",
+      "valueBalanceSprout": 0,
+      "valueBalanceSproutZat": "0",
+      "fee": 0.0001,
+      "feeZat": "10000",
+      "zip233AmountZat": null,
+      "totalInput": 0.99675,
+      "totalInputZat": "99675000",
+      "totalOutput": 0.99665,
+      "totalOutputZat": "99665000",
+      "isCoinbase": false,
+      "hasSapling": false,
+      "hasOrchard": false,
+      "hasIronwood": false,
+      "hasSprout": false,
+      "orchardActions": 0,
+      "ironwoodActions": 0,
+      "saplingSpendCount": 0,
+      "saplingOutputCount": 0,
+      "inputs": [
+        {
+          "prev_txid": "a3d3a80c0774c275452e91f20979adc476f8161faef21e300136ee23be1ebf2b",
+          "prev_vout": 1,
+          "address": "tmQHJUqvNXfXD4DqVm2ohTtfCKCZa83EPt5",
+          "value": "99675000",
+          "vout_index": 0
+        }
+      ],
+      "outputs": [
+        {
+          "address": "tmCUcKPic7uE55G5mdFvnBR4bcMdNX1xk5x",
+          "value": "400000",
+          "vout_index": 0,
+          "spent": false
+        },
+        {
+          "address": "tmQHJUqvNXfXD4DqVm2ohTtfCKCZa83EPt5",
+          "value": "99265000",
+          "vout_index": 1,
+          "spent": false
+        }
+      ],
+      "inputCount": 1,
+      "outputCount": 2,
+      "coinbaseHex": null,
+      "coinbaseText": null,
+      "bridge": null,
+      "zip318": null,
+      "stakingAction": null
+    }
+  }
+}

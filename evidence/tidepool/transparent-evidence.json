@@ -1,0 +1,23 @@
+{
+  "network": "zcash-testnet",
+  "provider": "Tidepool",
+  "orderId": "70033178-1b04-4141-aac2-525affd7d724",
+  "status": "REFUNDED",
+  "reason": "PARTIAL_DEPOSIT",
+  "quoteAmountZats": 500000,
+  "depositedAmountZats": 400000,
+  "depositTxid": "2afe58b3676af4ea22798a887663671985aec1ca1d32dfa931fc691187280fc4",
+  "depositHeight": 4720896,
+  "depositAddress": "tmDJcnTm2yF3nmMVSADcvKzeGFpjY952B7A",
+  "sweepTxid": "7762aed0a54d2e3e5aa1d1a11f7137b904672ec451a2db621bd0c1ce7a4842b5",
+  "sweepHeight": 4720898,
+  "refundTxid": "86e7fe13deff6a5b99b729caac1b43cb6f238a86b1a5580992edcfaa69ffd27a",
+  "refundAddress": "tmCUcKPic7uE55G5mdFvnBR4bcMdNX1xk5x",
+  "refundZats": 400000,
+  "refundVout": 0,
+  "blockHash": "000917452ea0abb3d318b6d45fbb9b759db993aab6d9c8c054d5820d32aa2cff",
+  "height": 4720905,
+  "confirmations": 2,
+  "observerUrl": "https://api.testnet.cipherscan.app/api/tx/86e7fe13deff6a5b99b729caac1b43cb6f238a86b1a5580992edcfaa69ffd27a",
+  "providerStatusUrl": "https://www.usetidepool.tech/v0/status?depositAddress=tmDJcnTm2yF3nmMVSADcvKzeGFpjY952B7A"
+}

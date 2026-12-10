@@ -1,0 +1,326 @@
+<!doctype html>
+<html lang="ru">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="color-scheme" content="light">
+<title>RefundCheck — проверка возвратов Zcash</title>
+<style>
+:root {
+  font-family: system-ui, -apple-system, sans-serif;
+  color: #172927;
+  background: #f7f8f5;
+  line-height: 1.5;
+  --muted: #50615f;
+  --border: #dce4dd;
+  --green: #14604d;
+  --orange: #8c4934;
+}
+* { box-sizing: border-box; }
+body { margin: 0; }
+main, .topbar { width: min(1090px, calc(100% - 56px)); margin: 0 auto; }
+header { background: #fff; border-bottom: 1px solid var(--border); }
+.topbar { display: flex; min-height: 63px; align-items: center; justify-content: space-between; gap: 14px; }
+.brand { display: inline-flex; align-items: center; gap: 11px; font-weight: 750; letter-spacing: -.025em; }
+.brand-mark { display: grid; place-items: center; width: 30px; height: 30px; color: #fff; background: #235a4a; border-radius: 8px; }
+.brand-mark svg { width: 17px; height: 17px; fill: none; stroke: currentColor; stroke-width: 1.6; stroke-linecap: round; stroke-linejoin: round; }
+button { font: inherit; font-size: .84rem; color: #234139; background: #fff; border: 1px solid #c8d6cb; border-radius: 7px; padding: .42rem .72rem; cursor: pointer; }
+button:disabled { cursor: progress; opacity: .58; }
+button:hover:not(:disabled) { background: #f0f6f1; }
+:focus-visible { outline: 2px solid var(--green); outline-offset: 4px; }
+main { padding: 34px 0 42px; }
+h1, h2, h3, p { margin: 0; }
+h1 { font-size: clamp(1.85rem, 4vw, 3rem); line-height: 1.1; font-weight: 735; letter-spacing: -.052em; }
+.intro { margin-top: 9px; max-width: 65ch; color: var(--muted); }
+#status { margin: 16px 0 11px; min-height: 20px; color: var(--muted); font-size: .82rem; }
+#status[data-error] { color: var(--orange); }
+.cases { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 16px; }
+.case { background: #fff; border: 1px solid var(--border); border-radius: 12px; min-width: 0; overflow: hidden; }
+.case-header { padding: 16px 19px; border-top: 4px solid #cf8d69; background: #fdfaf6; }
+.case[data-maya] .case-header { border-top-color: #49977f; background: #f5faf7; }
+.identity { display: flex; align-items: center; justify-content: space-between; gap: 8px; flex-wrap: wrap; }
+h2 { font-size: 1.38rem; line-height: 1.2; letter-spacing: -.035em; }
+.network { color: #73472d; font-size: .77rem; font-weight: 640; border-radius: 20px; background: #f4e8d9; padding: 4px 9px; }
+.case[data-maya] .network { color: #205d48; background: #def0e7; }
+.amount { margin-top: 9px; display: flex; flex-wrap: wrap; align-items: baseline; gap: 5px 10px; }
+.amount strong { font-size: 1.45rem; font-variant-numeric: tabular-nums; letter-spacing: -.035em; }
+.amount span { color: var(--muted); font-size: .84rem; }
+.lane { padding: 13px 19px; border-top: 1px solid #e5ebe5; }
+.lane-head { display: flex; justify-content: space-between; align-items: baseline; gap: 4px 12px; flex-wrap: wrap; }
+h3 { font-size: .95rem; }
+a { color: var(--green); text-underline-offset: .2em; font-size: .78rem; }
+dl { margin: 6px 0 0; }
+.field { display: flex; justify-content: space-between; align-items: baseline; gap: 4px 14px; font-size: .83rem; }
+dt { color: var(--muted); }
+dd { margin: 0; text-align: right; font-variant-numeric: tabular-nums; }
+.result { color: var(--green); font-weight: 700; }
+.unknown { color: var(--muted); }
+.ids { border-top: 1px solid #e5ebe5; font-size: .81rem; padding: 9px 19px 11px; }
+.ids summary { width: fit-content; cursor: pointer; color: var(--green); }
+.ids dl { margin-top: 10px; }
+.ids .field { display: block; margin: 8px 0; }
+.ids dd { text-align: left; overflow-wrap: anywhere; font-family: ui-monospace, monospace; font-size: .76rem; }
+.note { display: block; margin: 6px 0 0; color: var(--muted); font-size: .78rem; }
+@media (max-width: 620px) {
+  main, .topbar { width: calc(100% - 32px); }
+  main { padding-top: 26px; }
+  .cases { grid-template-columns: minmax(0, 1fr); }
+  .field { flex-wrap: wrap; }
+  dd { text-align: left; }
+}
+
+[hidden]{display:none!important}.nav{display:flex;gap:6px;align-items:center}.nav button{border:0;color:var(--muted);font-weight:650}.nav [aria-pressed=true]{background:var(--green);color:#fff}.hero{max-width:780px;margin-bottom:24px}.hero h1{font-family:Georgia,serif;font-weight:500;letter-spacing:-.045em}.workgrid{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1.05fr);gap:18px;align-items:start}.box,.report{padding:20px;border:1px solid var(--border);background:#fff;border-radius:12px;min-width:0}.box h2,.report h2{font-size:1.1rem}.labform{display:grid;gap:15px}.labform label:not(.check){display:grid;gap:5px;font-size:.86rem;font-weight:620}.labform input:not([type=checkbox]),.labform select{font:inherit;min-width:0;width:100%;box-sizing:border-box;border:1px solid #c5d4cc;border-radius:6px;background:white;padding:9px}.help,.meta{font-size:.8rem;color:var(--muted)}.labform fieldset{border:0;padding:0;margin:0}.labform legend{font-size:.85rem;font-weight:680;margin-bottom:5px}.check{display:block;font-size:.82rem;margin:4px 0}.check input{accent-color:var(--green)}.primary{background:var(--green);color:white;font-weight:680;padding:10px 14px}.primary:hover:not(:disabled){background:#104b3c}.result-line{border-top:1px solid var(--border);padding:10px 0;line-height:1.35}.result-line p{font-size:.84rem;margin:4px 0}.badge{display:inline-block;padding:2px 7px;border-radius:5px;font-size:.74rem;font-weight:690;background:#edf0ee}.badge.fail{color:#893623;background:#f8e9e2}.badge.pass{color:#17583e;background:#e6f2e9}.result-line strong{margin-left:6px;font-size:.85rem}.report p,.report dd{overflow-wrap:anywhere}.result-meta{margin:12px 0;font-size:.8rem}.report h2{margin-bottom:6px}.examples-head{display:flex;justify-content:space-between;gap:8px;margin-bottom:8px}.footer-note{font-size:.76rem;color:var(--muted);margin:18px 0}.box input[type=file]{font-size:.76rem}
+@media(max-width:730px){.workgrid{grid-template-columns:1fr}.nav button{font-size:.75rem;padding:6px}.topbar{gap:6px}.hero h1{font-size:2.2rem}}
+</style>
+</head>
+<body>
+<header>
+  <div class="topbar">
+    <span class="brand"><span class="brand-mark" aria-hidden="true"><svg viewBox="0 0 20 20"><path d="M16 7H5m0 0 3-3M5 7l3 3M4 13h11m0 0-3-3m3 3-3 3"/></svg></span>RefundCheck</span>
+    <nav class="nav" aria-label="Разделы"><button id="tab-live" aria-pressed="true">Проверить заказ</button><button id="tab-cases" aria-pressed="false">Примеры</button></nav>
+  </div>
+</header>
+<main>
+  <section id="workbench">
+    <div class="hero"><h1>Проверка возврата Zcash</h1><p class="intro">До отправки денег проверьте, куда обменник собирается их вернуть. После отмены сверьте его ответ с блокчейном и своим кошельком.</p></div>
+    <div class="workgrid"><form id="form" class="box labform"><h2>Tidepool · Zcash Testnet</h2>
+      <label>Когда проверяем<select id="stage"><option value="preflight">До депозита · проверить котировку</option><option value="refund">После обмена · проверить возврат</option></select></label>
+      <label id="source-label">Источник<select id="source"><option value="example">Новая пробная котировка Tidepool</option><option value="address">Мой заказ по депозитному адресу</option><option value="file">Моя подписанная котировка (JSON)</option></select></label>
+      <p id="dry-hint" class="help">По нажатию запрашивается новый dry quote с публичными тестовыми адресами примера. Депозит и перевод не создаются.</p>
+      <label id="address-label" hidden>Депозитный адрес заказа<input id="order-address" placeholder="tm… или t2…" autocomplete="off" spellcheck="false"></label>
+      <label id="quote-label" hidden>Подписанный ответ Tidepool<input id="quote-file" type="file" accept=".json,application/json"></label>
+      <label id="receipt-label" hidden>Квитанция кошелька · необязательно<input id="receipt-file" type="file" accept=".json,application/json"><small class="help">JSON gettransaction или локальная квитанция RefundCheck. Файл обрабатывается на вашем компьютере.</small></label>
+      <fieldset><legend>Требования интеграции</legend>
+        <label class="check"><input type="checkbox" value="shielded" checked> Возврат должен прийти в защищённый пул</label>
+        <label class="check"><input type="checkbox" value="provider-private"> Условия скрыты в публичном ответе провайдера</label>
+        <label class="check" id="require-receipt" hidden><input type="checkbox" value="received"> Кошелёк должен подтвердить получение</label>
+      </fieldset><button type="submit" class="primary" id="run-check">Проверить</button>
+    </form>
+    <section class="report" aria-live="polite" id="live-result"><h2>Результат</h2><p class="help">Выберите источник и нажмите «Проверить».</p></section></div>
+    <p class="footer-note">Проверки доступны через CLI с кодом выхода для CI. Обмены с реальными средствами не выполняются.</p>
+  </section>
+  <section id="examples" hidden>
+  <div class="examples-head"><h1>Два проверенных возврата</h1><button type="button" id="refresh">Обновить</button></div>
+  <p class="intro">Два возврата ZEC. Сравнение показывает, что можно проверить у провайдера, в блокчейне и в кошельке получателя.</p>
+  <p id="status" role="status" aria-live="polite"></p>
+  <section class="cases" id="cases" aria-label="Сравнение возвратов"></section>
+  </section>
+</main>
+<script>
+'use strict';
+const status = document.querySelector('#status');
+const cases = document.querySelector('#cases');
+const refresh = document.querySelector('#refresh');
+const integer = new Intl.NumberFormat('ru-RU');
+const zec = new Intl.NumberFormat('ru-RU', { maximumFractionDigits: 8 });
+const timestamp = new Intl.DateTimeFormat('ru-RU', { dateStyle: 'medium', timeStyle: 'short' });
+const unknown = 'Нет данных';
+
+function add(parent, tag, value, className) {
+  const node = document.createElement(tag);
+  if (value !== undefined) node.textContent = value;
+  if (className) node.className = className;
+  parent.append(node);
+  return node;
+}
+
+function formatNumber(value, formatter = integer) {
+  if (value == null || !/^-?\d+$/.test(String(value))) return null;
+  return formatter.format(value);
+}
+
+function formatZec(value) {
+  return formatNumber(value) !== null ? `${zec.format(Number(value) / 1e8)} ZEC` : null;
+}
+
+function flag(value, yes, no) {
+  return value === true ? yes : value === false ? no : null;
+}
+
+function field(list, name, value, className) {
+  const row = add(list, 'div', undefined, 'field');
+  add(row, 'dt', name);
+  add(row, 'dd', value ?? unknown, value == null ? 'unknown' : className);
+}
+
+function evidence(parent, source, label) {
+  if (typeof source !== 'string' || !source) return;
+  const path = source.startsWith('/') ? source : `/${source.startsWith('evidence/') ? '' : 'evidence/'}${source}`;
+  const url = new URL(path, window.location.origin);
+  if (url.origin !== window.location.origin || !url.pathname.startsWith('/evidence/')) return;
+  add(parent, 'a', label).href = url.pathname;
+}
+
+function lane(card, title, source, label) {
+  const section = add(card, 'section', undefined, 'lane');
+  const heading = add(section, 'div', undefined, 'lane-head');
+  add(heading, 'h3', title);
+  evidence(heading, source, label);
+  return { section, list: add(section, 'dl') };
+}
+
+function renderCase(item) {
+  const card = document.createElement('article');
+  card.className = 'case';
+  const maya = /maya/i.test(item.provider ?? '');
+  const network = String(item.network ?? '').toLowerCase();
+  const scope = /^((zcash-)?testnet|test)$/.test(network) ? 'Публичный testnet' :
+    /^(zcash-)?regtest$/.test(network) ? 'Локальный regtest' : item.network ?? unknown;
+  if (maya) card.dataset.maya = '';
+  const header = add(card, 'div', undefined, 'case-header');
+  const identity = add(header, 'div', undefined, 'identity');
+  add(identity, 'h2', item.provider ?? unknown);
+  add(identity, 'span', scope, 'network');
+  const amount = add(header, 'p', undefined, 'amount');
+  add(amount, 'strong', formatZec(item.zats) ?? unknown);
+  add(amount, 'span', 'сумма возврата');
+
+  const provider = lane(card, 'Данные провайдера', item.providerSource, 'Ответ API ↗');
+  field(provider.list, 'Версия провайдера', item.version);
+  field(provider.list, 'Адрес получателя', flag(item.providerDisclosesRecipient, 'Указан', 'Не указан'));
+  field(provider.list, 'Сумма возврата', flag(item.providerDisclosesAmount, 'Указана', 'Не указана'));
+
+  const chain = lane(card, 'Блокчейн Zcash', item.chainSource, 'Данные узла ↗');
+  field(chain.list, 'Высота блока', formatNumber(item.height));
+  field(chain.list, 'Подтверждений при проверке', formatNumber(item.confirmations));
+  field(chain.list, 'Прозрачных выходов', formatNumber(item.transparentOutputs));
+  field(chain.list, 'Приток в пул Sapling', formatZec(item.publicPoolDeltaZat));
+  if (item.publicPoolDeltaZat != null && String(item.pool).toLowerCase() === 'sapling') {
+    const note = item.providerDisclosesRecipient === true ?
+      'Приток в пул совпал с суммой возврата. MAYA также публикует адрес получателя и сумму.' :
+      'Сеть раскрывает дельту пула.';
+    add(chain.section, 'small', note, 'note');
+  }
+
+  if (Array.isArray(item.openOutputs)) {
+    const details = add(chain.section, 'details', undefined, 'ids');
+    add(details, 'summary', 'Адреса и суммы открытых выходов');
+    const rows = add(details, 'dl');
+    for (const output of item.openOutputs) {
+      field(rows, 'Выход №' + output.n, formatZec(output.zats));
+      field(rows, 'Адрес выхода', output.address);
+    }
+  }
+  const wallet = lane(card, 'Кошелёк получателя', item.walletSource, 'Квитанция ↗');
+  const pool = String(item.pool ?? '').toLowerCase();
+  field(wallet.list, 'Пул получателя', { transparent: 'Прозрачный', sapling: 'Sapling', orchard: 'Orchard' }[pool] ?? item.pool);
+  field(wallet.list, 'Сумма в кошельке', formatZec(item.zats));
+  field(wallet.list, 'Получение', flag(item.recipientConfirmed, 'Подтверждено', 'Не подтверждено'), item.recipientConfirmed ? 'result' : undefined);
+
+  const ids = add(card, 'details', undefined, 'ids');
+  add(ids, 'summary', 'Идентификаторы');
+  const list = add(ids, 'dl');
+  field(list, 'Заказ', item.orderId);
+  field(list, 'TXID депозита', item.depositTxid);
+  field(list, 'TXID возврата', item.refundTxid);
+  return card;
+}
+
+async function load() {
+  refresh.disabled = true;
+  delete status.dataset.error;
+  status.textContent = 'Загрузка результатов проверки…';
+  try {
+    const response = await fetch('/api/comparison', { cache: 'no-store' });
+    if (!response.ok) {const failure = await response.json(); throw new Error(failure.error || 'Не удалось проверить пакет.');}
+    const data = await response.json();
+    if (!Array.isArray(data.cases) || !data.cases.length) throw new Error('Missing comparison cases');
+    cases.replaceChildren(...data.cases.map(renderCase));
+    const checked = data.checkedAt ? new Date(data.checkedAt) : null;
+    status.textContent = checked && Number.isFinite(+checked) ? `Снимок проверки · ${timestamp.format(checked)}` : 'Снимок проверки · время не указано';
+  } catch (error) {
+    cases.replaceChildren();
+    status.dataset.error = '';
+    status.textContent = 'Проверка не пройдена: ' + error.message;
+  } finally {
+    refresh.disabled = false;
+  }
+}
+
+refresh.addEventListener('click', load);
+const control = id => document.getElementById(id);
+const resultBox = control('live-result');
+const stage = control('stage');
+const source = control('source');
+let requestNo = 0;
+
+function choosePage(showExamples) {
+  control('workbench').hidden = showExamples;
+  control('examples').hidden = !showExamples;
+  control('tab-live').setAttribute('aria-pressed', String(!showExamples));
+  control('tab-cases').setAttribute('aria-pressed', String(showExamples));
+  if (showExamples && !cases.childElementCount) load();
+}
+control('tab-live').onclick = () => {location.hash = 'check'; choosePage(false);};
+control('tab-cases').onclick = () => {location.hash = 'examples'; choosePage(true);};
+window.addEventListener('hashchange', () => choosePage(location.hash === '#examples'));
+choosePage(location.hash === '#examples');
+
+function syncFields() {
+  const after = stage.value === 'refund';
+  control('source-label').hidden = after;
+  control('dry-hint').hidden = after || source.value !== 'example';
+  control('address-label').hidden = !after && source.value !== 'address';
+  control('order-address').required = !control('address-label').hidden;
+  control('quote-label').hidden = after || source.value !== 'file';
+  control('quote-file').required = !control('quote-label').hidden;
+  control('receipt-label').hidden = control('require-receipt').hidden = !after;
+}
+function clearReport() {
+  requestNo++;
+  control('run-check').disabled = false;
+  resultBox.replaceChildren();
+  add(resultBox,'h2','Результат'); add(resultBox,'p','Нажмите «Проверить» для текущих условий.','help');
+}
+control('form').addEventListener('input',()=>{syncFields();clearReport();});
+const linkedOrder=new URLSearchParams(location.search).get('deposit');
+if(linkedOrder && /^(tm|t2)[1-9A-HJ-NP-Za-km-z]{30,34}$/.test(linkedOrder)){
+  source.value='address';control('order-address').value=linkedOrder;
+}
+syncFields();
+async function fileJSON(field) {
+  const file = control(field).files[0];
+  if (!file) return null;
+  if (file.size > 180000) throw Error('Файл превышает 180 КБ.');
+  return JSON.parse(await file.text());
+}
+function paintReport(report) {
+  resultBox.replaceChildren();
+  const names={pass:'Требования выполнены',fail:'Требование нарушено',unknown:'Недостаточно данных',observed:'Результаты проверки'};
+  add(resultBox,'h2',names[report.decision] || 'Результаты');
+  add(resultBox,'p',(report.dry?'Пробная котировка':'Заказ')+' · подпись котировки проверена','meta');
+  if(report.notice) add(resultBox,'p',report.notice,'help');
+  const list=add(resultBox,'dl',undefined,'result-meta');
+  field(list,'Заказ',report.order);
+  if(report.providerStatus) field(list,'Статус Tidepool',report.providerStatus);
+  if(report.refundTxid) field(list,'Транзакция возврата',report.refundTxid);
+  if(report.refundZats!=null) field(list,'Возврат в блокчейне',formatZec(report.refundZats));
+  for (const [key,item] of Object.entries(report.checks)) {
+    const box=add(resultBox,'div',undefined,'result-line');
+    const labels={pass:'Да',fail:'Нет',unknown:'Не установлено'};
+    add(box,'span',labels[item.state], 'badge '+item.state);
+    add(box,'strong',item.test+(report.requirements.includes(key)?' · требуется':''));
+    add(box,'p',item.message);
+  }
+}
+control('form').onsubmit=async event=>{
+  event.preventDefault();
+  const serial=++requestNo;
+  control('run-check').disabled=true;
+  resultBox.replaceChildren(); add(resultBox,'p','Проверяем данные…');
+  try{
+    const rules=Array.from(document.querySelectorAll('.check input:checked')).map(x=>x.value)
+      .filter(key=>key!=='received'||stage.value==='refund');
+    const data={stage:stage.value,source:source.value,requirements:rules,depositAddress:control('order-address').value.trim()};
+    if(data.stage==='preflight' && data.source==='file') data.quote=await fileJSON('quote-file');
+    if(data.stage==='refund') data.receipt=await fileJSON('receipt-file');
+    const resp=await fetch('/api/check',{method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify(data)});
+    const report=await resp.json(); if(serial!==requestNo)return;
+    if(!resp.ok) throw Error(report.error||'Не удалось проверить заказ.');
+    paintReport(report);
+  }catch(error){if(serial===requestNo){resultBox.replaceChildren();add(resultBox,'h2','Проверка не завершена');add(resultBox,'p',error.message);}}
+  finally{if(serial===requestNo)control('run-check').disabled=false;}
+};
+</script>
+</body>
+</html>

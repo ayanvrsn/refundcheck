@@ -1,0 +1,16 @@
+{
+  "txid": "2afe58b3676af4ea22798a887663671985aec1ca1d32dfa931fc691187280fc4",
+  "network": "zcash-testnet",
+  "nodeEndpoint": "testnet.zec.rocks:443",
+  "nodeChain": "test",
+  "blockHeight": 4720896,
+  "blockHash": "00101043a9377775f9d75e79a4afead23ebca92fec34a65e641125957c9aacb6",
+  "compactTxIndex": 1,
+  "compactTxidInBlock": true,
+  "outputIndex": 0,
+  "outputScriptHex": "76a91427636b785f965f8b1d9d3cb1f4ec429b8035524688ac",
+  "decodedTransparentAddress": "tmDJcnTm2yF3nmMVSADcvKzeGFpjY952B7A",
+  "outputZats": 400000,
+  "confirmationsAtInspection": 7,
+  "crossCheckedDecodedObserver": "https://api.testnet.cipherscan.app/api/tx/2afe58b3676af4ea22798a887663671985aec1ca1d32dfa931fc691187280fc4"
+}

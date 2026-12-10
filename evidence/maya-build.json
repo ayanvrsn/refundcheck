@@ -1,0 +1,14 @@
+{
+  "target": "MAYAChain mocknet",
+  "tag": "v1.135.2",
+  "commit": "664faf547246200899a4bd13f827909e2918f4dd",
+  "attempted_task": "make build-simulation",
+  "local_outcome": "dependency resolution failed before starting the target simulation",
+  "upstream_module": "gitlab.com/thorchain/tss/tss-lib-private.git/v3@v3.0.0-rc6",
+  "local_error": "no secure protocol found for repository",
+  "public_ci_job": "https://gitlab.com/mayachain/mayanode/-/jobs/17642836171",
+  "public_ci_trace": "https://gitlab.com/mayachain/mayanode/-/jobs/17642836171/raw",
+  "ci_labelled_refund_records": 20,
+  "ci_local_recipient_receipt_available": false,
+  "counts_towards_our_two_refunds": false
+}

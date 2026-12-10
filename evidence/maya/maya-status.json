@@ -1,0 +1,74 @@
+{
+  "tx": {
+    "id": "F981CE6775235B309B9FE7EC25A1D9CF8A69792D1D4FD3906665EB3EADF9A60D",
+    "chain": "ZEC",
+    "from_address": "tmF1xjfhsSzhy55dmhorzTnKjtHhZmPKzts",
+    "to_address": "tmBPZXnxb9rDmvcoNwToVUbFotMVsrmt5YT",
+    "coins": [
+      {
+        "asset": "ZEC.ZEC",
+        "amount": "40390000"
+      }
+    ],
+    "gas": [
+      {
+        "asset": "ZEC.ZEC",
+        "amount": "40000"
+      }
+    ],
+    "memo": "=:MAYA.CACAO:tmaya1llnt03vvgulgggljwfs7382zrmmyytalwy8rg9/zregtestsapling1zy0jm0y84m6ge5f28h6ptqsgyxhjsnkdrlq7s7wj3pgx58l4mp6vwwep7ym2kqpe9w8pvycpjjh:999999999999999999999"
+  },
+  "planned_out_txs": [
+    {
+      "chain": "ZEC",
+      "to_address": "zregtestsapling1zy0jm0y84m6ge5f28h6ptqsgyxhjsnkdrlq7s7wj3pgx58l4mp6vwwep7ym2kqpe9w8pvycpjjh",
+      "coin": {
+        "asset": "ZEC.ZEC",
+        "amount": "40305000"
+      },
+      "refund": true
+    }
+  ],
+  "out_txs": [
+    {
+      "id": "C2B28B21E1982BEF595C00C70303CB3DB71635D6C67BF5422B592A297C969EED",
+      "chain": "ZEC",
+      "from_address": "tmBPZXnxb9rDmvcoNwToVUbFotMVsrmt5YT",
+      "to_address": "zregtestsapling1zy0jm0y84m6ge5f28h6ptqsgyxhjsnkdrlq7s7wj3pgx58l4mp6vwwep7ym2kqpe9w8pvycpjjh",
+      "coins": [
+        {
+          "asset": "ZEC.ZEC",
+          "amount": "40305000"
+        }
+      ],
+      "gas": [
+        {
+          "asset": "ZEC.ZEC",
+          "amount": "45000"
+        }
+      ],
+      "memo": "REFUND:F981CE6775235B309B9FE7EC25A1D9CF8A69792D1D4FD3906665EB3EADF9A60D"
+    }
+  ],
+  "stages": {
+    "inbound_observed": {
+      "final_count": 1,
+      "completed": true
+    },
+    "inbound_confirmation_counted": {
+      "completed": true
+    },
+    "inbound_finalised": {
+      "completed": true
+    },
+    "swap_status": {
+      "pending": false
+    },
+    "swap_finalised": {
+      "completed": true
+    },
+    "outbound_signed": {
+      "completed": true
+    }
+  }
+}

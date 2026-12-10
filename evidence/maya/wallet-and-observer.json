@@ -1,0 +1,26 @@
+{
+  "block_hash": "71fa27f9e46ec2d7a09ee8746b03374aee86cc9edb4b7a82f33aaf42d06a8e84",
+  "confirmations": 4,
+  "decrypted_matching_outputs": 1,
+  "deposit_txid": "f981ce6775235b309b9fe7ec25a1d9cf8a69792d1d4fd3906665eb3eadf9a60d",
+  "expected_address": "zregtestsapling1zy0jm0y84m6ge5f28h6ptqsgyxhjsnkdrlq7s7wj3pgx58l4mp6vwwep7ym2kqpe9w8pvycpjjh",
+  "height": 1350,
+  "network": "zcash-regtest",
+  "public_sapling_balance_zat": -40305000,
+  "received_zat": 40305000,
+  "receiver_pool": "sapling",
+  "refund_txid": "c2b28b21e1982bef595c00c70303cb3db71635d6c67bf5422b592a297c969eed",
+  "transparent_inputs": 2,
+  "transparent_outputs": 1,
+  "vout_details": [
+    {
+      "n": 0,
+      "valueZat": 8000040000,
+      "scriptPubKey": {
+        "addresses": [
+          "tmBPZXnxb9rDmvcoNwToVUbFotMVsrmt5YT"
+        ]
+      }
+    }
+  ]
+}

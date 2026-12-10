@@ -1,0 +1,33 @@
+{
+  "correlationId": "d7446f75-a5b7-4a44-b645-91af8c667e75",
+  "timestamp": "2026-12-10T10:49:17.264Z",
+  "quoteRequest": {
+    "dry": false,
+    "swapType": "EXACT_INPUT",
+    "slippageTolerance": 100,
+    "originAsset": "nep141:zec.tp-omft.testnet",
+    "destinationAsset": "nep141:usdc.tidepool-sandbox.testnet",
+    "amount": "475000",
+    "depositType": "ORIGIN_CHAIN",
+    "refundType": "ORIGIN_CHAIN",
+    "refundTo": "tmCUcKPic7uE55G5mdFvnBR4bcMdNX1xk5x",
+    "recipient": "63e3a860e6e5cb6518809bfdd895833abe802e14e1748e2dc3c2193e2741dc68",
+    "recipientType": "INTENTS",
+    "deadline": "2026-12-10T11:19:16+00:00"
+  },
+  "quote": {
+    "amountIn": "475000",
+    "amountInFormatted": "0.00475",
+    "amountInUsd": "3.7200",
+    "minAmountIn": "475000",
+    "amountOut": "3701752",
+    "amountOutFormatted": "3.701752",
+    "amountOutUsd": "3.7033",
+    "minAmountOut": "3664734",
+    "timeEstimate": 60,
+    "depositAddress": "tmNizFdaFJ3XTtDB6QGF6NP4tAxQnLEaaww",
+    "deadline": "2026-12-10T11:19:16.000Z",
+    "timeWhenInactive": "2026-12-10T11:19:16.000Z"
+  },
+  "signature": "ed25519:5K2w3HzRTFfANw3pNDH5tBv42g5Yv2Wu9NAH5wQyK1uNDqDkvSgemKGMnu6CrjpfKQxB5LTdSYC2tQCRcRrwRJ2f"
+}

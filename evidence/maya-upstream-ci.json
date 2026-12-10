@@ -1,0 +1,137 @@
+{
+  "schema": "upstream-ci-observation-1",
+  "source": "https://gitlab.com/mayachain/mayanode/-/jobs/17642836171/raw",
+  "tag": "v1.135.2",
+  "commit": "664faf547246200899a4bd13f827909e2918f4dd",
+  "own_run": false,
+  "verified_by_recipient": false,
+  "counts": {
+    "UASaplingOnly": 4,
+    "Unified": 4,
+    "TEX": 4,
+    "UAOrchardSapling": 4,
+    "Sapling": 4
+  },
+  "provider_observations": [
+    {
+      "actor": "Swap (Sapling) ZEC.ZEC => ARB.ETH -> refund to UASaplingOnly",
+      "amount_zat": 40181200,
+      "out": "6dcd332b5640d91250d820d528ff8b40da643a93ba05450421ba59d18546a1da",
+      "swap_zat": 39955858
+    },
+    {
+      "actor": "Swap (Sapling) ZEC.ZEC => ADA.ADA -> refund to UASaplingOnly",
+      "amount_zat": 40181302,
+      "out": "09545caf23db1885b82bad6c4faf837605d8eb5c8e1f8c812dd9e49414ff93ed",
+      "swap_zat": 39955858
+    },
+    {
+      "actor": "Swap (Sapling) ZEC.ZEC => ARB.ETH -> refund to Unified",
+      "amount_zat": 40181146,
+      "out": "b5dea5839f12d5564f4f6e984c2cafbe443f82f014fbbd0dfd385736d87d11d5",
+      "swap_zat": 39955858
+    },
+    {
+      "actor": "Swap (Sapling) ZEC.ZEC => ADA.ADA -> refund to TEX",
+      "amount_zat": 40181254,
+      "out": "fe5a91802f0fb6a3abc4fb421367720d4b7643b41f95186a3a2334fba886197a",
+      "swap_zat": 39955858
+    },
+    {
+      "actor": "Swap (Sapling) ZEC.ZEC => THOR.RUNE -> refund to Unified",
+      "amount_zat": 39413321,
+      "out": "ce5b3dfb15ac4a02e1ea6b54fbe673b61cc025dbfa490d78e694141aa32b43cb",
+      "swap_zat": 39187793
+    },
+    {
+      "actor": "Swap (Sapling) ZEC.ZEC => ADA.ADA -> refund to Unified",
+      "amount_zat": 39226763,
+      "out": "df508980aac16a8487f2a3e8ece8c9609afce0839cc4e1d2933209657274de32",
+      "swap_zat": 39001205
+    },
+    {
+      "actor": "Swap (Sapling) ZEC.ZEC => ARB.ETH -> refund to TEX",
+      "amount_zat": 39226684,
+      "out": "7e0161b8942d3707990918fad615c903faaee04cdcd37460f40be5a507b8d922",
+      "swap_zat": 39001030
+    },
+    {
+      "actor": "Swap (Sapling) ZEC.ZEC => ETH.ETH -> refund to UASaplingOnly",
+      "amount_zat": 38867203,
+      "out": "600cbe342d642c89812ecab04916d90708e5a7637955903ca23812d929ca30b9",
+      "swap_zat": 38641339
+    },
+    {
+      "actor": "Swap (Sapling) ZEC.ZEC => ADA.ADA -> refund to UAOrchardSapling",
+      "amount_zat": 38867513,
+      "out": "01e5ca6d966f249a72f4d5d10d4f2875a0d0321b94a79d95278d75b1af8cff65",
+      "swap_zat": 38641589
+    },
+    {
+      "actor": "Swap (Sapling) ZEC.ZEC => THOR.RUNE -> refund to TEX",
+      "amount_zat": 38506777,
+      "out": "af4afd048f588c9c62f0bb207c86228731625dcfed48fc62dde3d45040368fb0",
+      "swap_zat": 38280739
+    },
+    {
+      "actor": "Swap (Sapling) ZEC.ZEC => ETH.ETH -> refund to TEX",
+      "amount_zat": 37935000,
+      "out": "ab79b70ae8ba9a10ded3b43192a2ef6635ff70ea293919c24c0af9cc99b617db",
+      "swap_zat": 37708980
+    },
+    {
+      "actor": "Swap (Sapling) ZEC.ZEC => THOR.RUNE -> refund to Sapling",
+      "amount_zat": 37935060,
+      "out": "2cf8106178c9504566310c89be9c915557d2fa9b1688195d67e9318ccb0d5a28",
+      "swap_zat": 37708980
+    },
+    {
+      "actor": "Swap (Sapling) ZEC.ZEC => ARB.ETH -> refund to Sapling",
+      "amount_zat": 37934842,
+      "out": "dfb9f21c63091e8f70297c9ad23a3eac127280c17322023654bc75dbb3233e8a",
+      "swap_zat": 37708630
+    },
+    {
+      "actor": "Swap (Sapling) ZEC.ZEC => ETH.ETH -> refund to UAOrchardSapling",
+      "amount_zat": 37593563,
+      "out": "3c0b94dcdf9852568e5bb3f3302730172db11fd827faaee4b969d74e05e9832b",
+      "swap_zat": 37367291
+    },
+    {
+      "actor": "Swap (Sapling) ZEC.ZEC => THOR.RUNE -> refund to UASaplingOnly",
+      "amount_zat": 37633730,
+      "out": "e41d3f3cf9bf7f64b23c39639f601e0db2ca93d20ed1b684b86912a504c5a8a8",
+      "swap_zat": 37407272
+    },
+    {
+      "actor": "Swap (Sapling) ZEC.ZEC => ETH.ETH -> refund to Sapling",
+      "amount_zat": 37977244,
+      "out": "2b74e64355cc82f4f075c284483b3ae82d18c7b053f02dcf1572ac093dcba303",
+      "swap_zat": 37750804
+    },
+    {
+      "actor": "Swap (Sapling) ZEC.ZEC => ETH.ETH -> refund to Unified",
+      "amount_zat": 37824067,
+      "out": "9e1d958bfe7554bda9d5523fa8c4c5d377bea64d87d31c041b6e58bbf99c7c85",
+      "swap_zat": 37597519
+    },
+    {
+      "actor": "Swap (Sapling) ZEC.ZEC => THOR.RUNE -> refund to UAOrchardSapling",
+      "amount_zat": 37824181,
+      "out": "e998cfc4da00d52cd4c0efbe0410255d5d5d8a6ad47a79d8f094dc4ac6edec09",
+      "swap_zat": 37597519
+    },
+    {
+      "actor": "Swap (Sapling) ZEC.ZEC => ADA.ADA -> refund to Sapling",
+      "amount_zat": 37485859,
+      "out": "fbcbb66cee56746568fae0fc66d0a49ff0aef29c036a9cfe56a2077fe44639a7",
+      "swap_zat": 37259113
+    },
+    {
+      "actor": "Swap (Sapling) ZEC.ZEC => ARB.ETH -> refund to UAOrchardSapling",
+      "amount_zat": 37485919,
+      "out": "23d418f5068ea8f00bd4d58fd1dd533470e3a9bf1e0d5febf3c28fa5dcb7ef7a",
+      "swap_zat": 37259113
+    }
+  ]
+}

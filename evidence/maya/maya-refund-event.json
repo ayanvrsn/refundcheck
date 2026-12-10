@@ -1,0 +1,14 @@
+{
+  "height": 76,
+  "type": "refund",
+  "attributes": {
+    "code": "108",
+    "reason": "emit asset 199926149611 less than price limit 999999999999999999936",
+    "id": "F981CE6775235B309B9FE7EC25A1D9CF8A69792D1D4FD3906665EB3EADF9A60D",
+    "chain": "ZEC",
+    "from": "tmF1xjfhsSzhy55dmhorzTnKjtHhZmPKzts",
+    "to": "tmBPZXnxb9rDmvcoNwToVUbFotMVsrmt5YT",
+    "coin": "40390000 ZEC.ZEC",
+    "memo": "=:MAYA.CACAO:tmaya1llnt03vvgulgggljwfs7382zrmmyytalwy8rg9/zregtestsapling1zy0jm0y84m6ge5f28h6ptqsgyxhjsnkdrlq7s7wj3pgx58l4mp6vwwep7ym2kqpe9w8pvycpjjh:999999999999999999999"
+  }
+}
