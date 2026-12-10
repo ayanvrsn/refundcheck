@@ -14,8 +14,8 @@ from urllib.parse import urlsplit
 from probes import maya_gate, tidepool_gate, tidepool_live as live
 from probes.refund_privacy import load_providers
 from probes import promise as promised
+from probes.promise import TOOL_VERSION
 
-TOOL_VERSION = "1.1.0"
 ROOT = Path(__file__).resolve().parent
 PROVIDERS = ROOT / "providers.json"
 PRESETS = ("transparent-quote", "multi-receiver-ua", "maya-sapling", "refund-replay")
@@ -269,12 +269,68 @@ def serve(evidence, port):
         server.serve_forever()
 
 
+COMMAND_HELP = {
+    'preflight': (
+        'Проверить условия возврата до депозита.',
+        '--refund-to --provider --quote --deposit-address --dry-example --require --promise-out',
+        (
+            'refundcheck preflight --refund-to tmCUcKPic7uE55G5mdFvnBR4bcMdNX1xk5x --require shielded',
+            'refundcheck preflight --quote quote.json --promise-out promise.json --json',
+        ),
+        'Первый пример анализирует публичный адрес офлайн и возвращает код 1 для прозрачного адреса.',
+    ),
+    'audit': (
+        'Проверить фактический возврат Tidepool и сверить обещание.',
+        '--deposit-address --replay --wallet --require --save --promise',
+        (
+            'refundcheck audit --promise promise.json --wallet receipt.json --require received --require promise',
+            'refundcheck audit --deposit-address tmDJcnTm2yF3nmMVSADcvKzeGFpjY952B7A --json',
+        ),
+        'Первый пример берёт адрес из подписанного заказа в promise.json. Для живой проверки нужен интернет.',
+    ),
+    'demo': (
+        'Запустить сохранённые сценарии без сети и новых переводов.',
+        '--preset --evidence',
+        ('refundcheck demo', 'refundcheck demo --preset refund-replay --json'),
+        'Без --preset выводятся все сценарии. Один пресет возвращает свой код проверки 0, 1 или 2.',
+    ),
+}
+
+
+class RefundArgumentParser(argparse.ArgumentParser):
+    """Filter help without changing which option orders the existing CLI accepts."""
+
+    def format_help(self):
+        command = sys.argv[1] if len(sys.argv) > 1 else None
+        formatter = argparse.RawDescriptionHelpFormatter(self.prog)
+        if command in ('verify', 'serve'):
+            return super().format_help()
+        if command not in COMMAND_HELP:
+            formatter.add_usage('refundcheck {preflight,audit,demo,verify,serve} [параметры]', [], [])
+            formatter.add_text(self.description)
+            formatter.add_text('Справка по команде: refundcheck preflight --help, refundcheck audit --help, refundcheck demo --help.')
+            formatter.add_text('Другие команды: refundcheck verify проверяет сохранённые возвраты, refundcheck serve запускает интерфейс.')
+            formatter.add_text('Версия: refundcheck --version.')
+            return formatter.format_help()
+
+        description, options, examples, note = COMMAND_HELP[command]
+        visible = set(options.split()) | {'--help', '--json', '--lang'}
+        formatter.add_usage(f'refundcheck {command} [параметры]', [], [])
+        formatter.add_text(description)
+        formatter.start_section('параметры')
+        formatter.add_arguments(action for action in self._actions if visible.intersection(action.option_strings))
+        formatter.end_section()
+        formatter.add_text('Примеры:\n' + '\n'.join('  ' + example for example in examples))
+        formatter.add_text(note)
+        return formatter.format_help()
+
+
 def main():
-    parser = argparse.ArgumentParser(description=__doc__)
+    parser = RefundArgumentParser(prog="refundcheck", description=__doc__)
     parser.add_argument("--version", action="version", version=f"RefundCheck {TOOL_VERSION}")
     parser.add_argument("command", choices=("verify","serve","preflight","audit","demo"))
     parser.add_argument("--evidence", type=Path, default=ROOT/"evidence")
-    parser.add_argument("--json", action="store_true")
+    parser.add_argument("--json", action="store_true", help="Отчёт в формате JSON")
     parser.add_argument("--port", type=int, default=4325)
     source = parser.add_mutually_exclusive_group()
     source.add_argument('--refund-to', help='Адрес возврата для проверки параметров')
@@ -284,12 +340,12 @@ def main():
     source.add_argument('--dry-example', action='store_true', help='Свежая пробная подписанная котировка без депозита')
     source.add_argument('--replay', type=Path, help='Повторить сохранённую проверку заказа без сети')
     parser.add_argument('--wallet', type=Path, help='Локальная квитанция или JSON gettransaction')
-    parser.add_argument('--require', dest='rules', action='append', choices=live.RULES, default=[])
+    parser.add_argument('--require', dest='rules', action='append', choices=live.RULES, default=[], help='Обязательная проверка, можно указать несколько раз')
     parser.add_argument('--save', type=Path, help='Записать новый файл ответов провайдера и узла для audit --replay')
     parser.add_argument('--case', choices=('maya','tidepool'), help='Выбрать один записанный пример в verify')
-    parser.add_argument('--promise-out', type=Path)
-    parser.add_argument('--promise', type=Path)
-    parser.add_argument('--lang', choices=('ru','en'), default='ru')
+    parser.add_argument('--promise-out', type=Path, help='Сохранить условия заказа для последующего аудита')
+    parser.add_argument('--promise', type=Path, help='Обещание и адрес депозита из подписанной котировки')
+    parser.add_argument('--lang', choices=('ru','en'), default='ru', help='Язык текстовых вердиктов')
     parser.add_argument("--preset", choices=PRESETS, help="Записанный сценарий для команды demo")
     args = parser.parse_args()
     try:
@@ -359,6 +415,7 @@ def main():
                     raise ValueError(f'Файл обещания уже существует: {args.promise_out}') from None
         else:
             require(not(args.quote or args.dry_example or args.refund_to is not None or args.provider or args.promise_out), 'audit принимает --deposit-address или --replay.')
+            promise = promised.load_promise(args.promise) if args.promise else None
             address = args.deposit_address
             get = record_get
             if args.replay:
@@ -366,9 +423,17 @@ def main():
                 bundle = read_object(json.loads(args.replay.read_bytes()))
                 require(bundle.get('schema') == 'refundcheck/tidepool-audit/v1','Неизвестный формат записи.')
                 address, get = bundle['depositAddress'], saved_request(bundle)
-            require(address, 'Укажите --deposit-address или --replay.')
+            if address is None and promise is not None:
+                require(promise['binding'] == 'signed-quote',
+                        'Для audit нужно обещание, созданное по подписанной котировке.')
+                require(promise['provider'] == 'tidepool-testnet', 'Обещание выдано для другого провайдера.')
+                address = promise['depositAddress']
+                require(live.transparent(address), 'В обещании нет действительного депозитного адреса Tidepool Testnet.')
+            require(address, 'Укажите --deposit-address, --replay или --promise.')
+            if promise is not None and promise['binding'] == 'signed-quote':
+                require(address == promise['depositAddress'], 'Обещание относится к другому заказу.')
             report = run_check({'stage':'refund','depositAddress':address,'requirements':args.rules,'receipt':receipt,
-                                'promise':promised.load_promise(args.promise) if args.promise else None},
+                                'promise':promise},
                                args.evidence, get=get)
             if args.save:
                 # Only responses already available on the public testnet; wallet files stay separate.

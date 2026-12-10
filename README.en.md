@@ -13,6 +13,8 @@ refundcheck demo --preset refund-replay --json
 
 Run any saved scenario without a browser or network. An individual preset preserves exit codes 0, 1 and 2.
 
+Use `refundcheck preflight --help`, `refundcheck audit --help` and `refundcheck demo --help` for command-specific help. For a signed order, `refundcheck audit --promise promise.json --wallet receipt.json` reads the deposit address from the promise. An explicit deposit address or replay must match the same order.
+
 ## Can a private refund be promised?
 
 A wallet wants to tell the user, “If the swap fails, your funds will go back to a shielded address.” RefundCheck determines whether the wallet can make that promise before funds are sent.

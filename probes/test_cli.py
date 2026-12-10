@@ -23,7 +23,7 @@ class PreflightCLI(unittest.TestCase):
     def test_version(self):
         result = cli('--version')
         self.assertEqual(result.returncode, 0)
-        self.assertEqual(result.stdout.strip(), 'RefundCheck 1.1.0')
+        self.assertEqual(result.stdout.strip(), 'RefundCheck 1.1.1')
 
     def test_spec_matrix(self):
         fixtures = read('examples/fixtures/addresses.json')['addresses']
@@ -133,3 +133,51 @@ class DemoCLI(unittest.TestCase):
         result = cli('demo', '--preset', 'transparent-quote', '--json')
         self.assertEqual(result.returncode, 1, result.stderr)
         self.assertEqual(json.loads(result.stdout)['refundPrivacy']['code'], 'TRANSPARENT_ADDRESS')
+
+
+class FocusedHelpTests(unittest.TestCase):
+    def test_help_for_each_command(self):
+        for command, option, unrelated in (
+            ('preflight', '--promise-out', '--wallet'),
+            ('audit', '--wallet', '--dry-example'),
+            ('demo', '--preset', '--deposit-address'),
+        ):
+            with self.subTest(command=command):
+                result = cli(command, '--help')
+                self.assertEqual(result.returncode, 0, result.stderr)
+                self.assertIn(f'refundcheck {command} [параметры]', result.stdout)
+                self.assertIn('Примеры:', result.stdout)
+                self.assertIn(option, result.stdout)
+                self.assertNotIn(unrelated, result.stdout)
+
+
+class AuditAddressTests(unittest.TestCase):
+    def test_infers_address_and_checks_recorded_refund(self):
+        from contextlib import redirect_stdout
+        from io import StringIO
+        from unittest.mock import patch
+        import refund_check
+
+        observations = refund_check.saved_request(read('examples/tidepool-audit.json'))
+        stdout = StringIO()
+        argv = ['refundcheck', 'audit', '--promise', str(ROOT / 'examples/tidepool-promise.json'),
+                '--wallet', str(ROOT / 'evidence/tidepool/wallet-receipt.json'),
+                '--require', 'received', '--require', 'promise', '--json']
+        with patch.object(sys, 'argv', argv), patch.object(refund_check.live, 'fetch', observations), redirect_stdout(stdout):
+            self.assertEqual(refund_check.main(), 0)
+        report = json.loads(stdout.getvalue())
+        self.assertEqual(report['refundZats'], 400000)
+        self.assertEqual(report['checks']['promise']['code'], 'PROMISE_WARNING_CONFIRMED')
+
+    def test_explicit_mismatch_rejected_before_request(self):
+        result = cli('audit', '--promise', 'examples/tidepool-promise.json', '--deposit-address', ADDR)
+        self.assertEqual(result.returncode, 2)
+        self.assertIn('Обещание относится к другому заказу.', result.stderr)
+
+    def test_parameters_only_promise_has_no_order(self):
+        with tempfile.TemporaryDirectory() as directory:
+            target = Path(directory) / 'promise.json'
+            self.assertEqual(cli('preflight', '--refund-to', ADDR, '--promise-out', str(target)).returncode, 0)
+            result = cli('audit', '--promise', str(target))
+            self.assertEqual(result.returncode, 2)
+            self.assertIn('Для audit нужно обещание, созданное по подписанной котировке.', result.stderr)

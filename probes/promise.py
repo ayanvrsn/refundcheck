@@ -6,6 +6,7 @@ import json
 
 from .refund_privacy import providers_sha256
 
+TOOL_VERSION = '1.1.1'
 SCHEMA = 'refundcheck/promise/v1'
 PROMISE_KEYS = {
     'schema', 'toolVersion', 'createdAt', 'binding', 'provider', 'orderId',
@@ -43,7 +44,7 @@ def make_promise(report, quote, providers_path):
         raise ValueError('Обещание по пробной котировке не создаётся: у неё нет заказа.')
     return {
         'schema': SCHEMA,
-        'toolVersion': '1.1.0',
+        'toolVersion': TOOL_VERSION,
         'createdAt': datetime.now(timezone.utc).isoformat(timespec='seconds'),
         'binding': 'signed-quote' if signed else 'parameters-only',
         'provider': report['provider'],
