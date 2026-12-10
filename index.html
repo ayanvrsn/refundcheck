@@ -85,7 +85,7 @@ dd { margin: 0; text-align: right; font-variant-numeric: tabular-nums; }
 <header>
   <div class="topbar">
     <span class="brand"><span class="brand-mark" aria-hidden="true"><svg viewBox="0 0 20 20"><path d="M16 7H5m0 0 3-3M5 7l3 3M4 13h11m0 0-3-3m3 3-3 3"/></svg></span>RefundCheck</span>
-    <nav class="nav" aria-label="Разделы"><button id="tab-live" aria-pressed="true">Проверить заказ</button><button id="tab-cases" aria-pressed="false">Примеры</button></nav>
+    <nav class="nav" aria-label="Разделы"><button id="tab-live" aria-pressed="true">Проверить заказ</button><button id="tab-cases" aria-pressed="false">Примеры</button><button type="button" id="language" lang="en">EN</button></nav>
   </div>
 </header>
 <main>
@@ -102,6 +102,8 @@ dd { margin: 0; text-align: right; font-variant-numeric: tabular-nums; }
       <label id="source-label">Источник<select id="source"><option value="address">Мой заказ по депозитному адресу</option><option value="file">Моя подписанная котировка (JSON)</option><option value="parameters">Адрес возврата (параметры заказа)</option></select></label>
       <label id="refund-to-label" hidden>Адрес возврата<input id="refund-to" autocomplete="off" spellcheck="false" placeholder="t…, z…, u…"></label>
       <label id="address-label">Депозитный адрес заказа<input id="order-address" required placeholder="tm… или t2…" autocomplete="off" spellcheck="false"></label>
+      <label id="inbound-label" hidden>TXID депозита Zcash mainnet<input id="inbound-txid" autocomplete="off" spellcheck="false"></label>
+      <p id="maya-hint" class="help" hidden>Для прозрачного выхода подойдёт gettransaction. Для защищённого добавьте экспорт записей кошелька.</p>
       <label id="quote-label" hidden>Подписанный ответ Tidepool<input id="quote-file" type="file" accept=".json,application/json"></label>
       <label id="receipt-label" hidden>Квитанция кошелька · необязательно<input id="receipt-file" type="file" accept=".json,application/json"><small class="help">JSON gettransaction или локальная квитанция RefundCheck. Файл обрабатывается на вашем компьютере.</small></label>
       <label id="promise-file-label" hidden>Обещание возврата · необязательно<input id="promise-file" type="file" accept=".json,application/json"><small class="help">Из файла promise.json можно взять депозитный адрес и сверить обещание с возвратом.</small></label>
@@ -133,17 +135,198 @@ dd { margin: 0; text-align: right; font-variant-numeric: tabular-nums; }
 </main>
 <script>
 'use strict';
+const english = {
+  "RefundCheck — проверка возвратов Zcash": "RefundCheck — Zcash refund checks",
+  "Разделы": "Sections",
+  "Проверить заказ": "Check an order",
+  "Примеры": "Examples",
+  "Проверка возврата Zcash": "Zcash refund check",
+  "До отправки денег проверьте, куда обменник собирается их вернуть. После отмены сверьте его ответ с блокчейном и своим кошельком.": "Before depositing, check where the provider plans to return your funds. After cancellation, compare its response with the blockchain and your wallet.",
+  "Когда проверяем": "When to check",
+  "До депозита · проверить котировку": "Before deposit · check quote",
+  "После обмена · проверить возврат": "After swap · audit refund",
+  "Провайдер": "Provider",
+  "Подписанные котировки есть только у Tidepool Testnet.": "Signed quotes are available for Tidepool Testnet.",
+  "Источник": "Input",
+  "Мой заказ по депозитному адресу": "Order deposit address",
+  "Моя подписанная котировка (JSON)": "Signed quote (JSON)",
+  "Адрес возврата (параметры заказа)": "Refund address (order parameters)",
+  "Адрес возврата": "Refund address",
+  "Депозитный адрес заказа": "Order deposit address",
+  "TXID депозита Zcash mainnet": "Zcash mainnet deposit TXID",
+  "64 шестнадцатеричных символа": "64 hexadecimal characters",
+  "Подписанный ответ Tidepool": "Signed Tidepool response",
+  "Квитанция кошелька · необязательно": "Wallet receipt · optional",
+  "JSON gettransaction или локальная квитанция RefundCheck. Файл обрабатывается на вашем компьютере.": "gettransaction JSON or a local RefundCheck receipt. The file is processed on this computer.",
+  "Обещание возврата · необязательно": "Refund promise · optional",
+  "Из файла promise.json можно взять депозитный адрес и сверить обещание с возвратом.": "Use promise.json to fill in the deposit address and check the promise against the refund.",
+  "Сформировать обещание": "Generate refund promise",
+  "Требования интеграции": "Required checks",
+  "Возврат должен прийти в защищённый пул": "Require a shielded refund",
+  "Условия скрыты в публичном ответе провайдера": "Provider response keeps the terms private",
+  "Кошелёк должен подтвердить получение": "Require a wallet receipt",
+  "Сверить обещание с возвратом": "Verify the refund promise",
+  "Проверить": "Check",
+  "Результат": "Result",
+  "Введите данные своего заказа и нажмите «Проверить».": "Enter your order details and select Check.",
+  "Проверки доступны через CLI с кодом выхода для CI. Обмены с реальными средствами не выполняются.": "The CLI exposes exit codes for CI. RefundCheck makes no transfers.",
+  "Офлайн-демо": "Offline demos",
+  "Прозрачный адрес в котировке": "Transparent address in a quote",
+  "Возврат после отмены": "Refund after cancellation",
+  "Адрес с несколькими получателями": "Address with multiple receivers",
+  "Sapling-возврат MAYA": "MAYA Sapling refund",
+  "Два проверенных возврата": "Two verified refunds",
+  "Обновить": "Refresh",
+  "Два возврата ZEC. Сравнение показывает, что можно проверить у провайдера, в блокчейне и в кошельке получателя.": "Compare what the provider, the blockchain and the recipient wallet show for two ZEC refunds.",
+  "Сравнение возвратов": "Refund comparison",
+  "Нет данных": "No data",
+  "нет данных": "No data",
+  "Публичный testnet": "Public testnet",
+  "Локальный regtest": "Local regtest",
+  "сумма возврата": "refund amount",
+  "Данные провайдера": "Provider data",
+  "Ответ API ↗": "API response ↗",
+  "Версия провайдера": "Provider version",
+  "Адрес получателя": "Recipient address",
+  "Указан": "Disclosed",
+  "Не указан": "Undisclosed",
+  "Сумма возврата": "Refund amount",
+  "Указана": "Disclosed",
+  "Не указана": "Undisclosed",
+  "Блокчейн Zcash": "Zcash blockchain",
+  "Данные узла ↗": "Observer data ↗",
+  "Высота блока": "Block height",
+  "Подтверждений при проверке": "Confirmations at check time",
+  "Прозрачных выходов": "Transparent outputs",
+  "Приток в пул Sapling": "Sapling pool inflow",
+  "Приток в пул совпал с суммой возврата. MAYA также публикует адрес получателя и сумму.": "The net pool inflow matched the refund amount. MAYA also discloses the recipient and the amount.",
+  "Сеть раскрывает дельту пула.": "The net pool movement is public.",
+  "Адреса и суммы открытых выходов": "Transparent output addresses and amounts",
+  "Выход №": "Output #",
+  "Адрес выхода": "Output address",
+  "Кошелёк получателя": "Recipient wallet",
+  "Квитанция ↗": "Receipt ↗",
+  "Пул получателя": "Recipient pool",
+  "Прозрачный": "Transparent",
+  "Сумма в кошельке": "Wallet amount",
+  "Получение": "Receipt",
+  "Подтверждено": "Confirmed",
+  "Не подтверждено": "Unconfirmed",
+  "Идентификаторы": "Identifiers",
+  "Заказ": "Order",
+  "TXID депозита": "Deposit TXID",
+  "TXID возврата": "Refund TXID",
+  "Загрузка результатов проверки…": "Loading results…",
+  "Не удалось проверить пакет.": "Could not verify the evidence bundle.",
+  "Снимок проверки": "Verification snapshot",
+  "Снимок проверки · время не указано": "Verification snapshot · time unavailable",
+  "Проверка не пройдена": "Verification failed",
+  "Нажмите «Проверить» для текущих условий.": "Select Check to run the current checks.",
+  "Файл превышает 180 КБ.": "The file exceeds 180 KB.",
+  "Да — можно обещать приватный возврат": "Yes — a private refund can be promised",
+  "Нет — приватный возврат обещать нельзя": "No — a private refund cannot be promised",
+  "Не установлено — обещать приватный возврат нельзя": "Unknown — a private refund cannot be promised",
+  "Риск — возврат может не дойти": "Risk — the refund may not arrive",
+  "собственный прогон": "own recorded run",
+  "публичная историческая запись": "public historical record",
+  "документация провайдера": "provider documentation",
+  "не поддерживается": "unsupported",
+  "прозрачный P2PKH": "transparent P2PKH",
+  "прозрачный P2SH": "transparent P2SH",
+  "неизвестный": "unknown",
+  "Требования выполнены": "Requirements met",
+  "Требование нарушено": "A requirement failed",
+  "Недостаточно данных": "Insufficient evidence",
+  "Результаты проверки": "Check results",
+  "Результаты": "Results",
+  "Параметры заказа · подпись не проверялась": "Order parameters · signature unchecked",
+  "Пробная котировка · подпись котировки проверена": "Dry quote · signature verified",
+  "Заказ · подпись котировки проверена": "Order · quote signature verified",
+  "Публичная запись Midgard и данные Zcash mainnet": "Public Midgard record and Zcash mainnet data",
+  "Скачать promise.json": "Download promise.json",
+  "ID провайдера": "Order reference",
+  "Статус провайдера": "Provider status",
+  "Транзакция возврата": "Refund transaction",
+  "Возврат в блокчейне": "On-chain refund",
+  "Сумма по данным провайдера": "Amount reported by provider",
+  "Приток в защищённые пулы": "Shielded pool inflows",
+  "Пул возврата": "Refund pool",
+  "Прозрачный пул": "Transparent pool",
+  "Источники": "Sources",
+  "Запись провайдера": "Provider record",
+  "Транзакция в обозревателе": "Transaction in explorer",
+  "Да": "Yes",
+  "Нет": "No",
+  "Не установлено": "Unknown",
+  " · требуется": " · required",
+  "Проверяем данные…": "Checking…",
+  "Не удалось выполнить проверку.": "Could not run the check.",
+  "Проверка не завершена": "Check incomplete",
+  "Для прозрачного выхода подойдёт gettransaction. Для защищённого добавьте экспорт записей кошелька.": "Use gettransaction for transparent outputs. For shielded receipt, upload a wallet note export.",
+  "Укажите TXID депозита Zcash mainnet (64 шестнадцатеричных символа).": "Enter a 64-character Zcash mainnet deposit TXID.",
+  "Введите прозрачный депозитный адрес заказа Zcash testnet (tm… или t2…).": "Enter a transparent Zcash testnet order deposit address (tm… or t2…).",
+  "Сетевые запросы отключены (REFUNDCHECK_OFFLINE=1).": "Network requests are disabled (REFUNDCHECK_OFFLINE=1).",
+  "Недействительная подпись котировки Tidepool": "Invalid Tidepool quote signature",
+  "Защищённое получение": "Shielded receipt",
+  "Получение подтверждено кошельком": "Wallet receipt",
+  "Вердикт совпал с фактическим возвратом": "Promise matches the observed refund",
+  "Для этого нужна состоявшаяся возвратная транзакция и запись кошелька.": "A confirmed refund transaction and a wallet record are required.",
+  "Публичный запрос статуса по депозитному адресу раскрывает refundTo и параметры котировки.": "The public status lookup exposes the refund address and the quote terms.",
+  "Котировка содержит адрес, но доступность публичного статуса не проверена.": "The quote includes an address. Public status disclosure was not checked.",
+  "Публичность условий у провайдера не проверялась: проверены только параметры заказа.": "Only order parameters were evaluated. Provider disclosure was not checked.",
+  "Добавьте локальную квитанцию или экспорт gettransaction.": "Add a local receipt or a gettransaction export.",
+  "Получающий кошелёк зафиксировал точный выход, сумму и блок.": "The receiving wallet recorded the exact output, amount and block.",
+  "Локальная запись не подтверждает txid, выход, сумму и блок этого возврата.": "The local record does not match the refund transaction, output, amount and block.",
+  "Возврат найден в открытом выходе Zcash. Адрес и сумма публичны.": "The refund matched a transparent Zcash output. The recipient and amount are public.",
+  "Записанный вердикт предупреждал о прозрачном возврате. Возврат действительно пришёл на прозрачный выход.": "The saved verdict warned of a transparent refund. The refund matched a transparent output.",
+  "Срок котировки истёк. Доступна только проверка ранее объявленных условий.": "The quote has expired. Only the recorded terms can be checked.",
+  "Заказ уже обрабатывался. Здесь показаны условия исходной котировки.": "Order processing has already started. These are the original quote terms.",
+  "Пробная котировка Tidepool без создания заказа или депозита.": "Tidepool dry quote without a funded order.",
+  "Проверены только параметры заказа. Подпись провайдера не проверялась.": "Only order parameters were evaluated. The provider signature was not checked."
+};
+let language = 'ru';
+try { if (localStorage.getItem('refundcheck-language') === 'en') language = 'en'; } catch {}
+function tr(text) {
+  return language === 'en' && Object.hasOwn(english, text) ? english[text] : text;
+}
+function localizedText() {
+  const walker = document.createTreeWalker(document.body, NodeFilter.SHOW_TEXT);
+  const entries = [];
+  while (walker.nextNode()) {
+    const node = walker.currentNode;
+    if (node.parentElement.tagName !== 'SCRIPT' && Object.hasOwn(english, node.data.trim())) {
+      entries.push([node, node.data]);
+    }
+  }
+  return entries;
+}
+const staticText = localizedText();
+const labeled = [...document.querySelectorAll('[aria-label]')].map(el => [el, el.getAttribute('aria-label')]);
+
 const status = document.querySelector('#status');
 const cases = document.querySelector('#cases');
 const refresh = document.querySelector('#refresh');
-const integer = new Intl.NumberFormat('ru-RU');
-const zec = new Intl.NumberFormat('ru-RU', { maximumFractionDigits: 8 });
-const timestamp = new Intl.DateTimeFormat('ru-RU', { dateStyle: 'medium', timeStyle: 'short' });
+let integer, zec, timestamp;
+let comparisonData;
+function localize() {
+  document.documentElement.lang = language;
+  document.title = tr('RefundCheck — проверка возвратов Zcash');
+  const locale = language === 'en' ? 'en-US' : 'ru-RU';
+  integer = new Intl.NumberFormat(locale);
+  zec = new Intl.NumberFormat(locale, { maximumFractionDigits: 8 });
+  timestamp = new Intl.DateTimeFormat(locale, { dateStyle: 'medium', timeStyle: 'short' });
+  for (const [node, original] of staticText) node.data = original.replace(original.trim(), tr(original.trim()));
+  for (const [element, label] of labeled) element.setAttribute('aria-label', tr(label));
+  const toggle = document.getElementById('language');
+  toggle.textContent = language === 'ru' ? 'EN' : 'RU';
+  toggle.lang = language === 'ru' ? 'en' : 'ru';
+}
+localize();
 const unknown = 'Нет данных';
 
 function add(parent, tag, value, className) {
   const node = document.createElement(tag);
-  if (value !== undefined) node.textContent = value;
+  if (value !== undefined) node.textContent = typeof value === 'string' ? tr(value) : value;
   if (className) node.className = className;
   parent.append(node);
   return node;
@@ -224,7 +407,7 @@ function renderCase(item) {
     add(details, 'summary', 'Адреса и суммы открытых выходов');
     const rows = add(details, 'dl');
     for (const output of item.openOutputs) {
-      field(rows, 'Выход №' + output.n, formatZec(output.zats));
+      field(rows, tr('Выход №') + output.n, formatZec(output.zats));
       field(rows, 'Адрес выхода', output.address);
     }
   }
@@ -246,22 +429,29 @@ function renderCase(item) {
 async function load() {
   refresh.disabled = true;
   delete status.dataset.error;
-  status.textContent = 'Загрузка результатов проверки…';
+  status.textContent = tr('Загрузка результатов проверки…');
   try {
     const response = await fetch('/api/comparison', { cache: 'no-store' });
     if (!response.ok) {const failure = await response.json(); throw new Error(failure.error || 'Не удалось проверить пакет.');}
     const data = await response.json();
     if (!Array.isArray(data.cases) || !data.cases.length) throw new Error('Missing comparison cases');
-    cases.replaceChildren(...data.cases.map(renderCase));
-    const checked = data.checkedAt ? new Date(data.checkedAt) : null;
-    status.textContent = checked && Number.isFinite(+checked) ? `Снимок проверки · ${timestamp.format(checked)}` : 'Снимок проверки · время не указано';
+    comparisonData = data;
+    paintComparison();
   } catch (error) {
     cases.replaceChildren();
     status.dataset.error = '';
-    status.textContent = 'Проверка не пройдена: ' + error.message;
+    status.textContent = tr('Проверка не пройдена') + ': ' + tr(error.message);
   } finally {
     refresh.disabled = false;
   }
+}
+
+function paintComparison() {
+  cases.replaceChildren(...comparisonData.cases.map(renderCase));
+  const checked = comparisonData.checkedAt ? new Date(comparisonData.checkedAt) : null;
+  status.textContent = checked && Number.isFinite(+checked)
+    ? tr('Снимок проверки') + ' · ' + timestamp.format(checked)
+    : tr('Снимок проверки · время не указано');
 }
 
 refresh.addEventListener('click', load);
@@ -287,25 +477,33 @@ choosePage(location.hash === '#examples');
 function syncFields() {
   const after = stage.value === 'refund';
   const parameters = !after && source.value === 'parameters';
+  for (const option of provider.options) {
+    option.disabled = !parameters && option.value !== 'tidepool-testnet'
+      && !(after && option.value === 'maya-mainnet');
+  }
+  if (!provider.selectedOptions.length || provider.selectedOptions[0].disabled) provider.value = 'tidepool-testnet';
+  const maya = after && provider.value === 'maya-mainnet';
+  control('form-provider').textContent = provider.selectedOptions[0].textContent;
   control('make-promise-label').hidden = after || !['address','file'].includes(source.value);
-  control('source-label').hidden = control('provider-label').hidden = after;
+  control('source-label').hidden = after;
   control('provider-hint').hidden = after || parameters;
   control('refund-to-label').hidden = !parameters;
   control('refund-to').required = parameters;
-  for (const option of provider.options) {
-    option.disabled = !parameters && option.value !== 'tidepool-testnet';
-  }
-  if (!after && !parameters) provider.value = 'tidepool-testnet';
-  control('form-provider').textContent = parameters ? provider.selectedOptions[0].textContent : 'Tidepool · Zcash Testnet';
-  control('address-label').hidden = !after && source.value !== 'address';
+  control('address-label').hidden = maya || (!after && source.value !== 'address');
   control('order-address').required = !control('address-label').hidden && (!after || !control('promise-file').files.length);
+  control('order-address').placeholder = language === 'en' ? 'tm… or t2…' : 'tm… или t2…';
+  control('inbound-label').hidden = control('maya-hint').hidden = !maya;
+  control('inbound-txid').required = maya;
+  control('inbound-txid').placeholder = tr('64 шестнадцатеричных символа');
   control('quote-label').hidden = after || source.value !== 'file';
   control('quote-file').required = !control('quote-label').hidden;
   control('receipt-label').hidden = control('require-receipt').hidden = !after;
-  control('promise-file-label').hidden = control('require-promise').hidden = !after;
+  control('promise-file-label').hidden = control('require-promise').hidden = !after || maya;
 }
 function clearReport() {
   orderCheck.serial++;
+  orderCheck.report = null;
+  orderCheck.error = null;
   control('run-check').disabled = false;
   const resultBox = orderCheck.output;
   resultBox.replaceChildren();
@@ -348,19 +546,19 @@ function paintPrivacy(privacy, resultBox) {
   add(section, 'h2', headings[verdict]);
   const color = {yes: ' pass', no: ' fail', risk: ' fail'}[verdict] || '';
   add(section, 'span', privacy.code, 'badge' + color);
-  add(section, 'p', privacy.userMessage.ru);
-  add(section, 'p', privacy.developerHint.ru, 'help');
+  add(section, 'p', privacy.userMessage[language]);
+  add(section, 'p', privacy.developerHint[language], 'help');
   if (privacy.address.receivers.length) {
     const list = add(section, 'ul');
     for (const receiver of privacy.address.receivers) {
       const typecode = Number(receiver.typecode).toString(16).toUpperCase().padStart(2, '0');
-      add(list, 'li', receivers[receiver.type] ?? `неизвестный 0x${typecode}`);
+      add(list, 'li', receivers[receiver.type] ?? `${tr('неизвестный')} 0x${typecode}`);
     }
   }
   if (privacy.basis.length) {
     const list = add(section, 'ul');
     for (const item of privacy.basis) {
-      const row = add(list, 'li', `${item.pool}: ${levels[item.level]}`);
+      const row = add(list, 'li', `${item.pool}: ${tr(levels[item.level])}`);
       for (const reference of item.evidence) {
         const path = typeof reference === 'string' ? reference : reference.url;
         const localEvidence = /^\/?evidence\//.test(path);
@@ -375,8 +573,9 @@ function paintReport(report, resultBox) {
   if (report.refundPrivacy) paintPrivacy(report.refundPrivacy, resultBox);
   const names={pass:'Требования выполнены',fail:'Требование нарушено',unknown:'Недостаточно данных',observed:'Результаты проверки'};
   add(resultBox,'h2',names[report.decision] || 'Результаты');
-  const meta = report.source === 'parameters' ? 'Параметры заказа · подпись не проверялась' :
-    (report.dry ? 'Пробная котировка' : 'Заказ') + ' · подпись котировки проверена';
+  const meta = report.source === 'provider-action' ? 'Публичная запись Midgard и данные Zcash mainnet'
+    : report.source === 'parameters' ? 'Параметры заказа · подпись не проверялась'
+    : report.dry ? 'Пробная котировка · подпись котировки проверена' : 'Заказ · подпись котировки проверена';
   add(resultBox, 'p', meta, 'meta');
   if(report.notice) add(resultBox,'p',report.notice,'help');
   if (report.promise) {
@@ -394,36 +593,57 @@ function paintReport(report, resultBox) {
   }
   const list=add(resultBox,'dl',undefined,'result-meta');
   field(list,'ID провайдера',report.order);
-  if(report.providerStatus) field(list,'Статус Tidepool',report.providerStatus);
+  if(report.providerStatus) field(list,'Статус провайдера',report.providerStatus);
   if(report.refundTxid) field(list,'Транзакция возврата',report.refundTxid);
   if(report.refundZats!=null) field(list,'Возврат в блокчейне',formatZec(report.refundZats));
-  if (report.outcomeMessage) add(resultBox, 'p', report.outcomeMessage.ru, 'refund-outcome');
+  if (report.providerRefundZats != null) field(list,'Сумма по данным провайдера',formatZec(report.providerRefundZats));
+  const poolNames = {transparent: 'Прозрачный пул', sapling: 'Sapling', orchard: 'Orchard', ironwood: 'Ironwood'};
+  if (poolNames[report.actualPool]) field(list, 'Пул возврата', poolNames[report.actualPool]);
+  for (const [pool, amount] of Object.entries(report.shieldedPoolInflowsZats || {})) {
+    field(list, tr('Приток в защищённые пулы') + ' · ' + pool, formatZec(amount));
+  }
+  const sources = [['Запись провайдера', report.providerSource], ['Транзакция в обозревателе', report.chainSource]]
+    .filter(([, url]) => typeof url === 'string' && /^https:\/\/(midgard\.mayachain\.info|api\.(mainnet|testnet)\.cipherscan\.app)\//.test(url));
+  if (sources.length) {
+    const list = add(resultBox, 'ul');
+    for (const [label, url] of sources) {
+      const link = add(add(list, 'li'), 'a', label);
+      link.href = url;
+      link.target = '_blank';
+      link.rel = 'noreferrer';
+    }
+  }
+  if (report.outcomeMessage) add(resultBox, 'p', report.outcomeMessage[language], 'refund-outcome');
   for (const [key,item] of Object.entries(report.checks)) {
     const box=add(resultBox,'div',undefined,'result-line');
     const labels={pass:'Да',fail:'Нет',unknown:'Не установлено'};
     add(box,'span',labels[item.state], 'badge '+item.state);
-    add(box,'strong',item.test+(report.requirements.includes(key)?' · требуется':''));
-    add(box,'p',item.message);
+    const name = language === 'en' ? item.testEn || tr(item.test) : item.test;
+    const message = language === 'en' ? item.messageEn || tr(item.message) : item.message;
+    add(box, 'strong', name + (report.requirements.includes(key) ? tr(' · требуется') : ''));
+    add(box, 'p', message);
   }
 }
 async function formRequest() {
+  const maya = stage.value === 'refund' && provider.value === 'maya-mainnet';
   const rules = Array.from(document.querySelectorAll('fieldset .check input:checked')).map(input => input.value)
-    .filter(key => !['received', 'promise'].includes(key) || stage.value === 'refund');
+    .filter(key => (!['received', 'promise'].includes(key) || stage.value === 'refund') && (!maya || key !== 'promise'));
   const data = {
     stage: stage.value,
     source: source.value,
     requirements: rules,
-    depositAddress: control('order-address').value.trim(),
+    provider: provider.value,
+    depositAddress: maya ? null : control('order-address').value.trim(),
   };
   if (data.stage === 'preflight') {
-    data.provider = provider.value;
     if (!control('make-promise-label').hidden && control('make-promise').checked) data.makePromise = true;
     if (data.source === 'parameters') data.refundTo = control('refund-to').value.trim();
     if (data.source === 'file') data.quote = await fileJSON('quote-file');
   }
   if (data.stage === 'refund') {
     data.receipt = await fileJSON('receipt-file');
-    data.promise = await fileJSON('promise-file');
+    if (maya) data.inboundTxid = control('inbound-txid').value.trim();
+    else data.promise = await fileJSON('promise-file');
   }
   return data;
 }
@@ -431,6 +651,7 @@ async function formRequest() {
 async function checkRequest(check, getRequest, button) {
   const serial = ++check.serial;
   const output = check.output;
+  check.report = check.error = null;
   if (button) button.disabled = true;
   output.hidden = false;
   output.replaceChildren();
@@ -444,17 +665,35 @@ async function checkRequest(check, getRequest, button) {
     const report = await response.json();
     if (serial !== check.serial) return;
     if (!response.ok) throw Error(report.error || 'Не удалось выполнить проверку.');
+    check.report = report;
     paintReport(report, output);
   } catch (error) {
     if (serial === check.serial) {
-      output.replaceChildren();
-      add(output, 'h2', 'Проверка не завершена');
-      add(output, 'p', error.message);
+      check.error = error.message;
+      paintError(check);
     }
   } finally {
     if (button && serial === check.serial) button.disabled = false;
   }
 }
+
+function paintError(check) {
+  check.output.replaceChildren();
+  add(check.output, 'h2', 'Проверка не завершена');
+  add(check.output, 'p', check.error);
+}
+
+control('language').addEventListener('click', () => {
+  language = language === 'ru' ? 'en' : 'ru';
+  try { localStorage.setItem('refundcheck-language', language); } catch {}
+  localize();
+  syncFields();
+  if (comparisonData) paintComparison();
+  for (const check of [orderCheck, demoCheck]) {
+    if (check.report) paintReport(check.report, check.output);
+    if (check.error) paintError(check);
+  }
+});
 
 control('form').onsubmit = event => {
   event.preventDefault();

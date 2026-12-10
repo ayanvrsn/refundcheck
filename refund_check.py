@@ -15,7 +15,7 @@ from threading import BoundedSemaphore, Lock
 from time import monotonic
 from urllib.parse import urlsplit
 
-from probes import maya_gate, tidepool_gate, tidepool_live as live
+from probes import maya_gate, maya_live, tidepool_gate, tidepool_live as live
 from probes.refund_privacy import load_providers
 from probes import promise as promised
 from probes.promise import TOOL_VERSION
@@ -185,6 +185,13 @@ def run_check(payload, get=live.fetch, quote_capture=None):
         if receipt is not None:
             read_object(receipt)
         promise = payload.get('promise')
+        provider = payload.get('provider') or 'tidepool-testnet'
+        if provider == maya_live.PROVIDER:
+            require(promise is None and not payload.get('depositAddress'),
+                    'Для MAYA укажите TXID депозита без адреса или файла обещания.')
+            return maya_live.inspect_order(payload.get('inboundTxid'), rules, receipt, get)
+        require(provider == 'tidepool-testnet' and not payload.get('inboundTxid'),
+                'Для Tidepool укажите депозитный адрес или обещание. Для TXID выберите MAYA mainnet.')
         address = audit_address(payload.get('depositAddress'), promise)
         return live.inspect_order(address, signed, rules, receipt, get=get, promise=promise)
     raise ValueError('Неизвестный режим.')
@@ -199,7 +206,7 @@ def saved_request(bundle):
 
 def status_text(report, lang='ru'):
     provider = report.get('provider')
-    label = load_providers(PROVIDERS)[provider]['label']['ru'] if provider else 'Tidepool Testnet'
+    label = load_providers(PROVIDERS)[provider]['label'][lang] if provider else 'Tidepool Testnet'
     lines = [f"{label} · {report['stage']} · {report['decision'].upper()}"]
     if 'refundPrivacy' in report:
         privacy = report['refundPrivacy']
@@ -209,7 +216,9 @@ def status_text(report, lang='ru'):
         lines.extend([f"Приватный возврат: {verdicts[privacy['canPromisePrivateRefund']]} ({privacy['code']})",
                       privacy['userMessage'][lang]])
     for check in report['checks'].values():
-        lines.append(f"{check['state'].upper():7} {check['test']} — {check['message']}")
+        test = check.get('testEn', check['test']) if lang == 'en' else check['test']
+        message = check.get('messageEn', check['message']) if lang == 'en' else check['message']
+        lines.append(f"{check['state'].upper():7} {test} — {message}")
     if 'outcomeMessage' in report:
         lines.append(report['outcomeMessage'][lang])
     if report.get('notice'):
@@ -388,11 +397,12 @@ COMMAND_HELP = {
         'Готовый офлайн-пример: refundcheck demo --preset transparent-quote (код 1).',
     ),
     'audit': (
-        'Проверить фактический возврат Tidepool и сверить обещание.',
-        '--deposit-address --replay --wallet --require --save --promise',
+        'Проверить возврат Tidepool или MAYAChain mainnet.',
+        '--deposit-address --inbound-txid --provider --replay --wallet --require --save --promise',
         (
             'refundcheck audit --promise promise.json --wallet receipt.json --require received --require promise',
             'refundcheck audit --deposit-address "$DEPOSIT_ADDRESS" --json',
+            'refundcheck audit --provider maya-mainnet --inbound-txid "$INBOUND_TXID" --json',
         ),
         'Депозитный адрес берётся из promise.json или из переменной DEPOSIT_ADDRESS. '
         'Для живой проверки нужен интернет. Готовый офлайн-пример: refundcheck demo --preset refund-replay.',
@@ -446,6 +456,7 @@ def main():
     parser.add_argument('--provider', choices=tuple(load_providers(PROVIDERS)), default=None)
     source.add_argument('--quote', type=Path, help='Файл подписанной котировки (preflight)')
     source.add_argument('--deposit-address', help='Депозитный адрес заказа Tidepool Zcash testnet')
+    source.add_argument('--inbound-txid', help='TXID исходного депозита Zcash для MAYAChain mainnet')
     source.add_argument('--replay', type=Path, help='Повторить сохранённую проверку заказа без сети')
     parser.add_argument('--wallet', type=Path, help='Локальная квитанция или JSON gettransaction')
     parser.add_argument('--require', dest='rules', action='append', choices=live.RULES, default=[], help='Обязательная проверка, можно указать несколько раз')
@@ -459,7 +470,7 @@ def main():
     try:
         require(args.command == 'demo' or args.preset is None, '--preset применяется к demo.')
         if args.command == 'demo':
-            require(not any((args.quote, args.deposit_address, args.replay,
+            require(not any((args.quote, args.deposit_address, args.inbound_txid, args.replay,
                              args.refund_to, args.provider, args.wallet, args.rules, args.case,
                              args.save, args.promise, args.promise_out)),
                     'Для demo укажите --preset и при необходимости --json или --lang.')
@@ -473,7 +484,7 @@ def main():
         if args.command != 'audit':
             require('promise' not in args.rules, '--require promise применяется к audit.')
         if args.command in ('verify', 'serve'):
-            require(not any((args.quote, args.deposit_address, args.replay, args.wallet, args.save, args.refund_to, args.provider, args.promise_out, args.promise)),
+            require(not any((args.quote, args.deposit_address, args.inbound_txid, args.replay, args.wallet, args.save, args.refund_to, args.provider, args.promise_out, args.promise)),
                     'Для проверки своего заказа выберите preflight или audit.')
         if args.command == 'serve':
             require(not (args.rules or args.case), 'Политика задаётся в форме на экране проверки.')
@@ -506,6 +517,7 @@ def main():
         receipt = read_object(json.loads(args.wallet.read_bytes())) if args.wallet else None
         if args.command == 'preflight':
             require(not args.promise, '--promise применяется к audit.')
+            require(not args.inbound_txid, '--inbound-txid применяется к audit.')
             captured = []
             require(not(args.save or args.replay or args.wallet), '--save, --replay и --wallet применяются к audit.')
             src = 'parameters' if args.refund_to is not None else 'file' if args.quote else 'address' if args.deposit_address else None
@@ -520,7 +532,12 @@ def main():
                 except FileExistsError:
                     raise ValueError(f'Файл обещания уже существует: {args.promise_out}') from None
         else:
-            require(not(args.quote or args.refund_to is not None or args.provider or args.promise_out), 'audit принимает --deposit-address или --replay.')
+            require(not(args.quote or args.refund_to is not None or args.promise_out), 'audit принимает --deposit-address или --replay.')
+            provider = args.provider or (maya_live.PROVIDER if args.inbound_txid is not None else 'tidepool-testnet')
+            require(provider in ('tidepool-testnet', maya_live.PROVIDER), 'Для выбранного провайдера нет живого аудита.')
+            if provider == maya_live.PROVIDER:
+                require(not (args.replay or args.save or args.deposit_address or args.promise),
+                        'Для MAYA укажите --inbound-txid и при необходимости --wallet.')
             promise = promised.load_promise(args.promise) if args.promise else None
             address = args.deposit_address
             get = record_get
@@ -529,9 +546,11 @@ def main():
                 bundle = read_object(json.loads(args.replay.read_bytes()))
                 require(bundle.get('schema') == 'refundcheck/tidepool-audit/v1','Неизвестный формат записи.')
                 address, get = bundle['depositAddress'], saved_request(bundle)
-            address = audit_address(address, promise)
-            require(address, 'Укажите --deposit-address, --replay или --promise.')
-            report = run_check({'stage':'refund','depositAddress':address,'requirements':args.rules,'receipt':receipt,
+            if provider == 'tidepool-testnet' and args.inbound_txid is None:
+                address = audit_address(address, promise)
+                require(address, 'Укажите --deposit-address, --replay или --promise.')
+            report = run_check({'stage':'refund','provider':provider,'depositAddress':address,
+                                'inboundTxid':args.inbound_txid,'requirements':args.rules,'receipt':receipt,
                                 'promise':promise},
                                get=get)
             if args.save:

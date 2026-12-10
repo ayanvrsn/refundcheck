@@ -23,7 +23,7 @@ class PreflightCLI(unittest.TestCase):
     def test_version(self):
         result = cli('--version')
         self.assertEqual(result.returncode, 0)
-        self.assertEqual(result.stdout.strip(), 'RefundCheck 1.1.3')
+        self.assertEqual(result.stdout.strip(), 'RefundCheck 1.1.4')
 
     def test_spec_matrix(self):
         fixtures = read('examples/fixtures/addresses.json')['addresses']
@@ -121,7 +121,7 @@ class PromiseCLI(unittest.TestCase):
             (('verify','--promise','x'),'Для проверки своего заказа выберите preflight или audit.'),
             (('serve','--promise-out','x'),'Для проверки своего заказа выберите preflight или audit.'),
             (('audit','--promise-out','x'),'audit принимает --deposit-address или --replay.'),
-            (('audit','--provider','maya-mainnet'),'audit принимает --deposit-address или --replay.'),
+            (('audit','--provider','maya-mainnet'),'Укажите TXID депозита Zcash mainnet (64 шестнадцатеричных символа).'),
             (('preflight','--promise','x'),'--promise применяется к audit.'),
         ]
         for args, message in rows:

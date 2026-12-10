@@ -114,6 +114,28 @@ You need Python 3.9+ and Node.js 18+ for Ed25519. No packages are required. Set 
 
 In **After swap**, upload `promise.json` to prefill the deposit address from the file and compare its verdict with the verified quote and the refund. The file records a local claim. Its timestamp and the provider’s correlation ID are unsigned metadata. If the original provider registry differs from the current registry, the historical verdict stays undetermined.
 
+## MAYAChain mainnet
+
+Select **EN** in the header to switch languages. Under **After swap**, select **MAYAChain mainnet** and enter the original Zcash deposit TXID. The audit compares Midgard's native ZEC refund action with the confirmed deposit and refund transactions from an independent Zcash observer. It reports the public Sapling, Orchard and Ironwood net pool inflows separately. An inflow alone leaves receipt unknown.
+
+```sh
+refundcheck audit --provider maya-mainnet --inbound-txid "$INBOUND_TXID" --json
+```
+
+Use `gettransaction` JSON for a transparent receipt. For shielded receipt, wrap the wallet’s address-scoped `z_listreceivedbyaddress` export in a local JSON object:
+
+```sh
+zcash-cli z_listreceivedbyaddress "$REFUND_ADDRESS" 1 |
+  jq --arg address "$REFUND_ADDRESS" --arg blockHash "$REFUND_BLOCK_HASH" '{
+    schema: "refundcheck/shielded-wallet/v1", address: $address, blockHash: $blockHash,
+    notes: map({pool, txid, outindex, amountZat, confirmations, blockheight, change})
+  }' > receipt.json
+refundcheck audit --provider maya-mainnet --inbound-txid "$INBOUND_TXID" \
+  --wallet receipt.json --require received --json
+```
+
+Set `REFUND_BLOCK_HASH` from the local node at the refund block height. The audit checks the exact recipient, block, pool, note indices and amount against the provider and observer data. The file is a local wallet observation and contains no keys or memos. Ironwood requires an export that identifies the pool explicitly. Signed promises and saved API replays remain available for Tidepool Testnet.
+
 ## CLI and release checks
 
 ```sh
@@ -142,7 +164,7 @@ Repeat `--require` to select multiple checks. `shielded` checks the expected or 
 
 `--save` writes public responses to a new file. Supply the local wallet receipt separately when replaying the data. The [GitHub Actions workflow](.github/workflows/refund-policy.yml) expects this directory at the repository root. Runs on push and pull request check two recorded refunds, receipt in Sapling for the MAYA route, the matching Tidepool wallet entry, and rejection of the transparent route under `shielded`. CI uses recorded data and does not create swaps.
 
-**Supported scope.** The live adapter handles Tidepool native TAZ with deposit and refund on the origin chain. MAYA has a recorded, verified example. Unsupported address types never receive an affirmative privacy verdict. Excess returned in a `SUCCESS` order is treated separately from cancellation. When the API lacks an unambiguous native outbound txid or the independent node has yet to confirm it, the check stays incomplete. The status source and observer see the public identifiers requested, and anyone with the deposit address can read the order terms in the public response. No private keys, recovery phrases, or viewing keys are required. The `--refund-to` mode evaluates the address and selected provider without verifying a quote signature.
+**Tidepool scope.** The adapter handles native TAZ with deposit and refund on the origin chain. Unsupported address types never receive an affirmative privacy verdict. Excess returned in a `SUCCESS` order is treated separately from cancellation. When the API lacks an unambiguous native outbound txid or the independent node has yet to confirm it, the check stays incomplete. The status source and observer see the public identifiers requested, and anyone with the deposit address can read the order terms in the public response. No private keys, recovery phrases, or viewing keys are required. The `--refund-to` mode evaluates the address and selected provider without verifying a quote signature.
 
 **New integration check.** In addition to the completed 500,000-zatoshi order, the test used a [separate signed order](examples/new-unfunded-quote.json) for 475,000 zatoshis. The provider reported `PENDING_DEPOSIT` when checked. RefundCheck identified the conflict with the shielded refund requirement before funds were sent. The test left that order unfunded.
 

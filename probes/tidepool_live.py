@@ -17,6 +17,11 @@ SCAN = 'https://api.testnet.cipherscan.app/api/tx/'
 PROVIDERS_PATH = Path(__file__).resolve().parents[1] / 'providers.json'
 RULES = ('shielded', 'provider-private', 'received', 'promise')
 _SHIELDED_STATES = {'yes': 'pass', 'no': 'fail', 'risk': 'fail', 'unknown': 'unknown'}
+SHIELDED_POOLS = {
+    'sapling': ('sapling', 'saplingOutputCount', 'valueBalanceSaplingZat'),
+    'orchard': ('orchard', 'orchardActions', 'valueBalanceOrchardZat'),
+    'ironwood': ('orchard', 'ironwoodActions', 'valueBalanceIronwoodZat'),
+}
 
 
 def transparent(address):
@@ -153,12 +158,12 @@ def evaluate(report, requirements):
     return report
 
 
-def wallet_check(receipt, address, txid, vout, expected, observer, order, deposits):
+def wallet_check(receipt, address, txid, vout, expected, observer, order, deposits, network="test"):
     if receipt is None:
         return row('Получение подтверждено кошельком', 'unknown', 'Добавьте локальную квитанцию или экспорт gettransaction.')
     try:
         if 'schema' in receipt:
-            valid = (receipt['schema'] == 'zcash-wallet-observation/v1' and receipt['network'] == 'test'
+            valid = (receipt['schema'] == 'zcash-wallet-observation/v1' and receipt['network'] == network
                      and receipt['quoteCorrelationId'] == order and receipt['depositTxid'] in deposits
                      and receipt['pool'] == 'transparent' and receipt['category'] == 'receive'
                      and receipt['observedTxid'] == txid and receipt['address'] == address
@@ -188,21 +193,32 @@ def _observer_count(transaction, field):
         return 0
 
 
-def _public_refund_addresses(address):
+def public_refund_addresses(address, network):
     targets = [address]
     info = zcash_addr.classify(address)
-    if not info['valid'] or info['network'] != 'test' or not info['hasTransparent']:
+    if not info['valid'] or info['network'] != network or not info['hasTransparent']:
         return targets
     if info['kind'] == 'tex':
         _, hash160, _ = zcash_addr._bech32_decode(address)
-        targets.append(zcash_addr.encode_transparent('p2pkh', hash160, 'test'))
+        targets.append(zcash_addr.encode_transparent('p2pkh', hash160, network))
     elif info['kind'] == 'unified':
         hrp, payload, _ = zcash_addr._bech32_decode(address)
         items = zcash_addr._decode_unified(hrp, payload)
         for code, kind in ((0, 'p2pkh'), (1, 'p2sh')):
             if code in items:
-                targets.append(zcash_addr.encode_transparent(kind, items[code], 'test'))
+                targets.append(zcash_addr.encode_transparent(kind, items[code], network))
     return targets
+
+
+def shielded_inflows(chain, address, amount):
+    """Public net movements compatible with the address, never a note receipt."""
+    receivers = zcash_addr.classify(address)['shieldedTypes']
+    inflows = {}
+    for pool, (receiver, count, balance) in SHIELDED_POOLS.items():
+        net = -_observer_count(chain, balance)
+        if receiver in receivers and _observer_count(chain, count) > 0 and net >= amount:
+            inflows[pool] = net
+    return inflows
 
 
 def _inspect_nontransparent_refund(report, chain, txid, address, amount, latest_deposit):
@@ -217,20 +233,13 @@ def _inspect_nontransparent_refund(report, chain, txid, address, amount, latest_
         report.update(refundTxid=txid, confirmations=confirmations, chainSource=SCAN + txid)
         message = 'В подтверждённой транзакции защищённый возврат не установлен.'
         outputs = chain.get('outputs')
-        targets = _public_refund_addresses(address)
+        targets = public_refund_addresses(address, 'test')
         transparent_absent = isinstance(outputs, list) and all(
             isinstance(output, dict) and output.get('address') not in targets for output in outputs
         )
-        receiver_pools = zcash_addr.classify(address)['shieldedTypes']
-        pool_inflow_covers_refund = any(
-            pool in receiver_pools and _observer_count(chain, count) > 0
-            and _observer_count(chain, balance) <= -amount
-            for pool, count, balance in (
-                ('sapling', 'saplingOutputCount', 'valueBalanceSaplingZat'),
-                ('orchard', 'orchardActions', 'valueBalanceOrchardZat'),
-            )
-        )
-        if transparent_absent and pool_inflow_covers_refund:
+        inflows = shielded_inflows(chain, address, amount)
+        if transparent_absent and inflows:
+            report['shieldedPoolInflowsZats'] = inflows
             report['actualPool'] = 'shielded-candidate'
             message = 'В защищённый пул поступила сумма не меньше возврата. Получатель пока не подтверждён.'
             if checks['promise']['code'] == 'PROMISE_PENDING':
