@@ -16,7 +16,7 @@ P0 и P1 пройдены по функциональным критериям. 
 | §21.1.6 | `git diff --exit-code 46d9050 -- $(git ls-tree -r --name-only 46d9050 evidence) examples/new-unfunded-quote.json examples/tidepool-audit.json probes/test_live_orders.py probes/test_maya_gate.py probes/test_tidepool_gate.py probes/tidepool_gate.py probes/maya_gate.py probes/verify_quote.mjs probes/maya_wallet.go probes/observe_maya.py` | exit 0, исходные файлы совпадают. Полный diff evidence включает обязательный снимок §15 |
 | §21.1.7 | `test ! -e probes/__init__.py` | exit 0 |
 | §21.1.8–9 | Поиск запрещённого синтаксиса и запуск тестов на Python 3.9 и 3.12 в контейнерах с `--network none` | Поиск exit 1 без совпадений. Оба запуска exit 0, по 119 тестов |
-| §21.2.3 | `rg -n 'innerHTML\|outerHTML\|insertAdjacentHTML\|eval\(\|new Function\|<script src' index.html` с регулярным выражением фигурирующим в журнале | exit 1, совпадений нет |
+| §21.2.3 | `rg -n 'innerHTML|outerHTML|insertAdjacentHTML|eval\(|new Function|<script src' index.html` | exit 1, совпадений нет |
 | §21.2.5 | Проверка `README.md`, `README.en.md`, `CHANGELOG.md`, `docs/DEMO.md` | файлы и разделы на месте |
 | §21.2.7 | `python3 -B refund_check.py preflight --quote evidence/tidepool/quote.json --promise-out examples/tidepool-promise.json` | exit 2 по сроку котировки, файл создан и успешно проверен через replay |
 
