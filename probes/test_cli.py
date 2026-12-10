@@ -23,7 +23,7 @@ class PreflightCLI(unittest.TestCase):
     def test_version(self):
         result = cli('--version')
         self.assertEqual(result.returncode, 0)
-        self.assertEqual(result.stdout.strip(), 'RefundCheck 1.1.1')
+        self.assertEqual(result.stdout.strip(), 'RefundCheck 1.1.2')
 
     def test_spec_matrix(self):
         fixtures = read('examples/fixtures/addresses.json')['addresses']
@@ -149,6 +149,15 @@ class FocusedHelpTests(unittest.TestCase):
                 self.assertIn('Примеры:', result.stdout)
                 self.assertIn(option, result.stdout)
                 self.assertNotIn(unrelated, result.stdout)
+                self.assertNotRegex(result.stdout, r'\btm[1-9A-HJ-NP-Za-km-z]{33}\b')
+
+    def test_help_uses_user_inputs_and_explicit_demos(self):
+        preflight = cli('preflight', '--help').stdout
+        self.assertIn('--refund-to "$REFUND_ADDRESS"', preflight)
+        self.assertIn('demo --preset transparent-quote', preflight)
+        audit = cli('audit', '--help').stdout
+        self.assertIn('--deposit-address "$DEPOSIT_ADDRESS"', audit)
+        self.assertIn('demo --preset refund-replay', audit)
 
 
 class AuditAddressTests(unittest.TestCase):

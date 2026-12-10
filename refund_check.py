@@ -274,19 +274,21 @@ COMMAND_HELP = {
         'Проверить условия возврата до депозита.',
         '--refund-to --provider --quote --deposit-address --dry-example --require --promise-out',
         (
-            'refundcheck preflight --refund-to tmCUcKPic7uE55G5mdFvnBR4bcMdNX1xk5x --require shielded',
+            'refundcheck preflight --refund-to "$REFUND_ADDRESS" --require shielded',
             'refundcheck preflight --quote quote.json --promise-out promise.json --json',
         ),
-        'Первый пример анализирует публичный адрес офлайн и возвращает код 1 для прозрачного адреса.',
+        'Укажите свой адрес возврата в REFUND_ADDRESS или передайте подписанную котировку. '
+        'Готовый офлайн-пример: refundcheck demo --preset transparent-quote (код 1).',
     ),
     'audit': (
         'Проверить фактический возврат Tidepool и сверить обещание.',
         '--deposit-address --replay --wallet --require --save --promise',
         (
             'refundcheck audit --promise promise.json --wallet receipt.json --require received --require promise',
-            'refundcheck audit --deposit-address tmDJcnTm2yF3nmMVSADcvKzeGFpjY952B7A --json',
+            'refundcheck audit --deposit-address "$DEPOSIT_ADDRESS" --json',
         ),
-        'Первый пример берёт адрес из подписанного заказа в promise.json. Для живой проверки нужен интернет.',
+        'Депозитный адрес берётся из promise.json или из переменной DEPOSIT_ADDRESS. '
+        'Для живой проверки нужен интернет. Готовый офлайн-пример: refundcheck demo --preset refund-replay.',
     ),
     'demo': (
         'Запустить сохранённые сценарии без сети и новых переводов.',

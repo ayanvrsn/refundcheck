@@ -119,15 +119,15 @@ Tidepool отклонил UA в пробной котировке. S3 испол
 python3 refund_check.py preflight --dry-example --require shielded
 
 # Любая поддержанная подписанная котировка или существующий заказ
-python3 refund_check.py preflight --quote examples/new-unfunded-quote.json --require shielded
+python3 refund_check.py preflight --quote quote.json --require shielded
 python3 refund_check.py preflight --deposit-address "$DEPOSIT_ADDRESS" --json
 
-# Подтверждённый заказ из примера. Для своего подставьте свой адрес и квитанцию.
-python3 refund_check.py audit --deposit-address tmDJcnTm2yF3nmMVSADcvKzeGFpjY952B7A \
-  --wallet evidence/tidepool/wallet-receipt.json --require received --save run.json
+# Проверьте свой заказ. Депозитный адрес берётся из файла обещания.
+python3 refund_check.py audit --promise promise.json \
+  --wallet receipt.json --require received --require promise --save run.json
 
 # Повтор без сети, с проверкой подписи и связей между источниками
-python3 refund_check.py audit --replay run.json --wallet evidence/tidepool/wallet-receipt.json --require received
+python3 refund_check.py audit --replay run.json --wallet receipt.json --require received
 python3 refund_check.py verify --case maya --require shielded --require received
 
 # Проверка параметров и сверка обещания по сохранённым данным

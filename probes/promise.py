@@ -6,7 +6,7 @@ import json
 
 from .refund_privacy import providers_sha256
 
-TOOL_VERSION = '1.1.1'
+TOOL_VERSION = '1.1.2'
 SCHEMA = 'refundcheck/promise/v1'
 PROMISE_KEYS = {
     'schema', 'toolVersion', 'createdAt', 'binding', 'provider', 'orderId',

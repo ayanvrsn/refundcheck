@@ -51,7 +51,7 @@ class PromiseTests(unittest.TestCase):
             'quoteExpiredAtCreation', 'providerStatusAtCreation', 'providersSha256', 'refundPrivacy',
         })
         self.assertEqual(artifact['schema'], 'refundcheck/promise/v1')
-        self.assertEqual(artifact['toolVersion'], '1.1.1')
+        self.assertEqual(artifact['toolVersion'], '1.1.2')
         self.assertEqual(datetime.fromisoformat(artifact['createdAt']).utcoffset(), timedelta(0))
         self.assertEqual(artifact['quoteSha256'], sha256(canonical).hexdigest())
         self.assertEqual(artifact['providersSha256'], sha256(PROVIDERS_PATH.read_bytes()).hexdigest())

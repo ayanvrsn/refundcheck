@@ -119,15 +119,15 @@ You need Python 3.9+ and Node.js 18+ for Ed25519. No packages are required. From
 python3 refund_check.py preflight --dry-example --require shielded
 
 # Any supported signed quote or existing order
-python3 refund_check.py preflight --quote examples/new-unfunded-quote.json --require shielded
+python3 refund_check.py preflight --quote quote.json --require shielded
 python3 refund_check.py preflight --deposit-address "$DEPOSIT_ADDRESS" --json
 
-# Confirmed example order. Substitute your deposit address and wallet receipt for your own.
-python3 refund_check.py audit --deposit-address tmDJcnTm2yF3nmMVSADcvKzeGFpjY952B7A \
-  --wallet evidence/tidepool/wallet-receipt.json --require received --save run.json
+# Audit your own order. The deposit address comes from the promise file.
+python3 refund_check.py audit --promise promise.json \
+  --wallet receipt.json --require received --require promise --save run.json
 
 # Replay without network access, including signature and source consistency checks
-python3 refund_check.py audit --replay run.json --wallet evidence/tidepool/wallet-receipt.json --require received
+python3 refund_check.py audit --replay run.json --wallet receipt.json --require received
 python3 refund_check.py verify --case maya --require shielded --require received
 
 # Check order parameters and verify a promise against recorded data
