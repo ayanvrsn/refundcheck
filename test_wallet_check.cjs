@@ -1,0 +1,14 @@
+const {test}=require('node:test');
+const assert=require('node:assert/strict');
+const fs=require('node:fs');
+const vm=require('node:vm');
+const html=fs.readFileSync(__dirname+'/wallet-compatibility.html','utf8');
+const compare=vm.runInNewContext(html.match(/<script id="wallet-logic">([\s\S]*?)<\/script>/)[1]+'\ncompare');
+const r={id:'ab'.repeat(32),network:'Regtest',amount:'0.004'};
+const w={...r,state:'confirmed'};
+test('matching confirmation is not a privacy decision',()=>{const o=compare(r,{...w,amount:'0.00400000',id:w.id.toUpperCase()});assert.equal(o.decision,'manual-match');assert.equal(o.privacyAssessed,false)});
+test('exact one-zatoshi mismatch',()=>assert.equal(compare(r,{...w,amount:'0.00399999'}).decision,'mismatch'));
+test('wrong network and wrong id hold',()=>{assert.equal(compare(r,{...w,network:'Mainnet'}).decision,'mismatch');assert.equal(compare(r,{...w,id:'cd'.repeat(32)}).decision,'mismatch')});
+test('pending and absent entry stay unconfirmed',()=>{assert.equal(compare(r,{...w,state:'pending'}).decision,'unconfirmed');assert.equal(compare(r,{...w,id:''}).decision,'unconfirmed')});
+test('invalid amounts are never rounded or matched',()=>{for(const amount of ['0','1e-3','0.004000001','-1','21000000.00000001'])assert.equal(compare(r,{...w,amount}).decision,'unconfirmed')});
+test('output never echoes raw data or private identifiers',()=>{const out=JSON.stringify(compare(r,w));assert(!out.includes(r.id));assert(!out.includes(r.amount));assert(!out.includes(r.network));assert(html.includes("connect-src 'none'"));assert(!html.includes('localStorage'))});

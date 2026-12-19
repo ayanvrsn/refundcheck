@@ -1,0 +1,95 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; connect-src 'none'; form-action 'none'; base-uri 'none'">
+<title>RefundCheck · Wallet Receipt Check</title>
+<style>
+*{box-sizing:border-box}body{margin:0;background:#f3f5fb;color:#18243a;font:16px/1.55 system-ui,sans-serif}main{max-width:850px;margin:auto;padding:48px 20px}small,.caption{color:#475c71}h1{margin:.15em 0;font-size:clamp(1.9rem,6vw,3rem);line-height:1.1}h2{margin:.2em 0}fieldset,section{border:1px solid #cbd6e5;border-radius:12px;background:white;padding:16px;min-width:0}legend{font-weight:700}label{display:block;margin:8px 0 5px}input,select,button,textarea{font:inherit;border-radius:7px;padding:8px}input,select,textarea{width:100%;border:1px solid #8494aa}button{border:1px solid #14567d;background:#14567d;color:#fff;margin:12px 5px 12px 0;cursor:pointer}button.secondary{background:white;color:#124f76}.grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(280px,100%),1fr));gap:16px}pre{white-space:pre-wrap;overflow-wrap:anywhere}.good{border-left:5px solid #008161}.hold{border-left:5px solid #a26000}.bad{border-left:5px solid #a62149}:focus-visible{outline:3px solid #1477ab;outline-offset:2px}
+</style>
+<main>
+<small>REFUNDCHECK / WALLET TOOLS</small>
+<h1>Wallet Receipt Check</h1>
+<p>Compare a refund record with an incoming entry in your own wallet. This manual check runs offline and never connects to the wallet or asks for a key.</p>
+<form id="check" autocomplete="off">
+<div class="grid">
+<fieldset><legend>Recorded refund</legend>
+<label for="rNet">Network</label><select id="rNet"><option value="">Select network</option><option>Mainnet</option><option>Testnet</option><option>Regtest</option></select>
+<label for="rId">Refund transaction ID</label><input id="rId" maxlength="66" spellcheck="false">
+<label for="rZec">Expected amount (ZEC)</label><input id="rZec" inputmode="decimal" maxlength="18" placeholder="0.004">
+</fieldset>
+<fieldset><legend>Your wallet's incoming entry</legend>
+<label for="kind">Wallet</label><select id="kind"><option>Zingo PC</option><option>Unstoppable Wallet</option><option>Other Zcash wallet</option></select>
+<p id="hint" class="caption">Open the incoming entry in Zingo PC’s transaction history.</p>
+<label for="wNet">Network</label><select id="wNet"><option value="">Select network</option><option>Mainnet</option><option>Testnet</option><option>Regtest</option></select>
+<label for="wId">Wallet transaction ID</label><input id="wId" maxlength="66" spellcheck="false">
+<label for="wZec">Received amount (ZEC)</label><input id="wZec" inputmode="decimal" maxlength="18" placeholder="0.004">
+<label for="state">Status shown by the wallet</label><select id="state"><option value="unknown">Unknown</option><option value="pending">Pending</option><option value="confirmed">Confirmed incoming</option></select>
+</fieldset></div>
+<button type="submit">Compare locally</button><button type="button" id="example" class="secondary">Load fictional example</button><button type="reset" class="secondary">Clear</button>
+</form>
+<section id="result" hidden aria-live="polite"><h2 id="verdict"></h2><p id="why"></p><details><summary>View redacted result</summary><pre id="machine"></pre></details></section>
+<p class="caption">Matching entries are a manual observation, not independent chain verification. Shielding and provider confidentiality are not evaluated here, so this check never approves a private-refund claim.</p>
+</main>
+<script id="wallet-logic">
+function compare(record, wallet) {
+  const txid = text => /^[a-f0-9]{64}$/i.test(text.trim()) ? text.trim().toLowerCase() : null;
+  const zat = text => {
+    const m = /^(0|[1-9][0-9]{0,7})(?:\.([0-9]{1,8}))?$/.exec(text.trim());
+    if (!m) return null;
+    const value = BigInt(m[1]) * 100000000n + BigInt((m[2] || '').padEnd(8,'0'));
+    return value > 0n && value <= 2100000000000000n ? value : null;
+  };
+  const check = (a,b) => a === null || b === null ? null : a === b;
+  const net = n => ['Mainnet','Testnet','Regtest'].includes(n) ? n : null;
+  const flags = {
+    networkMatches: check(net(record.network),net(wallet.network)),
+    transactionMatches: check(txid(record.id),txid(wallet.id)),
+    amountMatches: check(zat(record.amount),zat(wallet.amount)),
+    walletReportedConfirmed: wallet.state === 'confirmed' ? true : wallet.state === 'pending' ? false : null,
+  };
+  const matches = [flags.networkMatches,flags.transactionMatches,flags.amountMatches];
+  const decision = matches.includes(false) ? 'mismatch' :
+    matches.every(x => x === true) && flags.walletReportedConfirmed === true ? 'manual-match' : 'unconfirmed';
+  return {
+    schema:'refundcheck.manual-wallet-check.v1',
+    source:'manual-wallet-observation',
+    ...flags,
+    decision, privacyAssessed:false,
+  };
+}
+</script>
+<script>
+const q = id => document.getElementById(id);
+const read = id => q(id).value;
+const display = () => {
+  const report = compare({network:read('rNet'),id:read('rId'),amount:read('rZec')},
+                         {network:read('wNet'),id:read('wId'),amount:read('wZec'),state:read('state')});
+  const states = {
+    'manual-match':['good','Wallet entry matches','The selected network, transaction ID and amount match, and the wallet reports a confirmed incoming entry. Privacy was not assessed.'],
+    mismatch:['bad','Entries do not match','Review the network, transaction ID and amount. Do not mark this refund as reconciled.'],
+    unconfirmed:['hold','Refund not confirmed here','Use a valid 64-character transaction ID and amount with up to eight decimal places. Both networks must be selected and the wallet must report a confirmed incoming entry.'],
+  };
+  const [css,title,details] = states[report.decision];
+  q('result').className = css;
+  q('verdict').textContent = title;
+  q('why').textContent = details;
+  q('machine').textContent = JSON.stringify(report,null,2);
+  q('result').hidden = false;
+};
+q('check').addEventListener('submit',e=>{e.preventDefault();display()});
+q('check').addEventListener('reset',()=>{q('result').hidden=true;q('machine').textContent='';q('hint').textContent='Open the incoming entry in Zingo PC’s transaction history.'});
+q('check').addEventListener('input',()=>{q('result').hidden=true;q('machine').textContent=''});
+q('kind').addEventListener('change',()=>{q('hint').textContent=read('kind')==='Zingo PC'
+  ? 'Open the incoming entry in Zingo PC’s transaction history.'
+  : read('kind')==='Unstoppable Wallet' ? 'Open the incoming ZEC entry. If your app version does not show a field, leave it blank.'
+  : 'Use the incoming ZEC entry if your wallet displays all required fields.'});
+q('example').addEventListener('click',()=>{
+  q('rNet').value=q('wNet').value='Regtest';
+  q('rId').value=q('wId').value='ab'.repeat(32);
+  q('rZec').value='0.004';
+  q('wZec').value='0.00399999';
+  q('state').value='confirmed';
+  display();
+});
+</script>

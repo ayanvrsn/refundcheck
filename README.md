@@ -28,6 +28,11 @@ REFUNDCHECK_OFFLINE=1 python3 refund_check.py demo --preset transparent-quote --
 
 The first replays a recorded Tidepool Testnet refund; the second is a separate, unfunded quote and intentionally exits with code 1 to signal the transparent address. Neither creates a transaction. The optional wallet receipt is a local observation, not proof of key ownership.
 
+### Wallet tools
+
+- **Developer decision (JSON):** copy a redacted recorded-regtest result. The [release gate](release_gate/README.md) checks whether an expected result changes between versions.
+- **Wallets / Кошельки:** compare details shown in Zingo PC, Unstoppable Wallet or another wallet. It is a [manual offline check](docs/wallet-compatibility.md), not native wallet integration or proof of private receipt.
+
 ### Prior work and AI assistance
 
 The [pre-event public prototype](https://github.com/ayanvrsn/refundcheck/commit/f040e1807c36fbdfb9a7346f05ed22ea385ac650) already included the CLI, local web app, Tidepool quote checks and recorded examples. This build adds interactive replay checks and a developer-facing Python integration interface. RefundCheck uses Tidepool, MAYAChain and Zcash nodes as external sources. AI assistants contributed to implementation, tests, documentation and demo preparation.

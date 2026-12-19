@@ -303,6 +303,23 @@ def inline_hash(html, tag):
 
 def build_server(evidence, port):
     html = (ROOT / 'index.html').read_bytes()
+    wallet_file = ROOT / 'wallet-compatibility.html'
+    wallet_html = wallet_file.read_bytes() if wallet_file.is_file() else None
+    wallet_csp = None
+    if wallet_html is not None:
+        import re
+        wallet_scripts = re.findall(rb'<script(?: [^>]*)?>(.*?)</script>', wallet_html, re.S)
+        wallet_hashes = ' '.join(
+            "'sha256-" + b64encode(hashlib.sha256(body).digest()).decode('ascii') + "'"
+            for body in wallet_scripts
+        )
+        wallet_csp = (
+            "default-src 'none'; connect-src 'none'; form-action 'none'; "
+            "base-uri 'none'; frame-ancestors 'none'; "
+            f"style-src {inline_hash(wallet_html, b'style')}; script-src {wallet_hashes}"
+        )
+    else:
+        html = html.replace('<a href="/wallet-compatibility.html">Wallets / Кошельки</a>'.encode(), b'')
     csp = (
         "default-src 'none'; base-uri 'none'; frame-ancestors 'none'; form-action 'self'; "
         f"style-src {inline_hash(html, b'style')}; script-src {inline_hash(html, b'script')}; connect-src 'self'"
@@ -337,7 +354,9 @@ def build_server(evidence, port):
             self.send_header('Referrer-Policy', 'no-referrer')
             self.send_header('X-Content-Type-Options', 'nosniff')
             self.send_header('X-Frame-Options', 'DENY')
-            self.send_header('Content-Security-Policy', csp)
+            active_csp = wallet_csp if (self.command == 'GET' and
+                urlsplit(self.path).path == '/wallet-compatibility.html' and wallet_csp) else csp
+            self.send_header('Content-Security-Policy', active_csp)
             super().end_headers()
 
         def send_content(self, code, mime, content):
@@ -378,6 +397,8 @@ def build_server(evidence, port):
             path = urlsplit(self.path).path
             if path == '/':
                 return self.send_content(200, 'text/html', html)
+            if path == '/wallet-compatibility.html' and wallet_html is not None:
+                return self.send_content(200, 'text/html', wallet_html)
             if path == '/api/comparison':
                 try:
                     content = comparison_content()
