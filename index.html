@@ -717,6 +717,52 @@ function paintMayaReplay(report, output) {
       add(line, 'p', 'Провайдер раскрыл адрес получателя и сумму.');
     }
   }
+  {
+    const en = language === 'en';
+    const asFlag = value => typeof value === 'boolean' ? value : null;
+    const evidence = {
+      receiptConfirmed: asFlag(report.received),
+      shieldedOutput: asFlag(report.shielded),
+      providerConfidentiality: asFlag(report.providerPrivate),
+    };
+    const canBackPrivacyClaim = Object.values(evidence).every(value => value === true);
+    const decision = {
+      schema: 'refundcheck.replay-decision.v1',
+      source: 'recorded-regtest',
+      ...evidence,
+      requireProviderPrivacy: asFlag(report.requireProviderPrivate),
+      selectedPolicyPassed: asFlag(report.passed),
+      walletAction: canBackPrivacyClaim ? 'review-before-promising' : 'do-not-promise-private-refund',
+    };
+
+    const panel = add(output, 'details', undefined, 'ids');
+    const label = en ? 'Developer decision (JSON)' : 'Решение для разработчика (JSON)';
+    add(panel, 'summary', label);
+    add(panel, 'p', canBackPrivacyClaim
+      ? (en ? 'Review the evidence before making a user-facing promise.' : 'Перепроверьте доказательства перед обещанием пользователю.')
+      : (en ? 'Do not promise a private refund. Passing a less strict policy is not enough.' : 'Не обещайте приватный возврат. Успех по менее строгому условию этого не подтверждает.'));
+    const jsonText = add(panel, 'textarea');
+    jsonText.readOnly = true;
+    jsonText.rows = 10;
+    jsonText.style.width = '100%';
+    jsonText.style.boxSizing = 'border-box';
+    jsonText.setAttribute('aria-label', label);
+    jsonText.value = JSON.stringify(decision, null, 2);
+    const copy = add(panel, 'button', en ? 'Copy decision' : 'Скопировать решение');
+    copy.type = 'button';
+    const status = add(panel, 'span', '', 'note');
+    status.setAttribute('role', 'status');
+    copy.addEventListener('click', async () => {
+      try {
+        await navigator.clipboard.writeText(jsonText.value);
+        status.textContent = en ? 'Copied.' : 'Скопировано.';
+      } catch {
+        jsonText.focus();
+        jsonText.select();
+        status.textContent = en ? 'Copy the selected JSON manually.' : 'Скопируйте выделенный JSON вручную.';
+      }
+    });
+  }
   const details = add(output, 'details', undefined, 'ids');
   add(details, 'summary', 'Идентификаторы');
   const fields = add(details, 'dl');
