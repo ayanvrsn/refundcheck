@@ -77,7 +77,19 @@ class ServerTests(unittest.TestCase):
                 self.assertEqual(report['refundTxid'], order['outboundTxid'])
                 self.assertEqual(report['zats'], order['refundAmountZat'])
             self.assertEqual(verify.call_count, 2)
-            verify.assert_called_with(ROOT / 'evidence/maya')
+            verify.assert_called_with(ROOT / 'evidence/maya', adjust_receipt=False)
+
+    def test_maya_replay_rejects_adjusted_receipt_and_restores_original(self):
+        receipt = ROOT / 'evidence/maya/wallet-and-observer.json'
+        before = receipt.read_bytes()
+        request = {'requireProviderPrivate': False, 'adjustReceipt': False}
+        original = self.post(request, '/api/demo/maya')
+        self.assertEqual(original[0], 200)
+        self.assertEqual(self.post({**request, 'adjustReceipt': True}, '/api/demo/maya'), (
+            422, {'error': 'Wallet did not decrypt the expected amount'},
+        ))
+        self.assertEqual(self.post(request, '/api/demo/maya'), original)
+        self.assertEqual(receipt.read_bytes(), before)
 
     def test_maya_replay_rejects_order_fields_and_requires_boolean(self):
         for payload in ({}, {'requireProviderPrivate': 1}, {'requireProviderPrivate': True, 'receipt': {}}):

@@ -73,9 +73,11 @@ def transparent(directory):
                 liveChain="https://api.testnet.cipherscan.app/api/tx/" + tx["txid"])
 
 
-def shielded(directory):
+def shielded(directory, *, adjust_receipt=False):
     order, status, wallet, tx, event = [load(directory, n) for n in
         ("order", "maya-status", "wallet-and-observer", "observer-refund", "maya-refund-event")]
+    if adjust_receipt:
+        wallet = {**wallet, "received_zat": wallet["received_zat"] + 1}
     result = maya_gate.check(status, order["inboundTxid"], order["destination"], wallet)
     require(result["refund_txid"] == order["outboundTxid"] and result["received_zat"] == order["refundAmountZat"],
             "Параметры запуска расходятся с возвратом MAYA")
@@ -110,9 +112,10 @@ def comparison(evidence):
 
 
 def replay_maya(evidence, payload):
-    require(payload.keys() == {'requireProviderPrivate'} and type(payload['requireProviderPrivate']) is bool,
+    require('requireProviderPrivate' in payload and payload.keys() <= {'requireProviderPrivate', 'adjustReceipt'}
+            and all(type(value) is bool for value in payload.values()),
             'Укажите, требуется ли конфиденциальность у провайдера.')
-    case = shielded(evidence / 'maya')
+    case = shielded(evidence / 'maya', adjust_receipt=payload.get('adjustReceipt', False))
     received = case['recipientConfirmed']
     shielded_return = case['pool'] == 'sapling'
     provider_private = not (case['providerDisclosesRecipient'] or case['providerDisclosesAmount'])

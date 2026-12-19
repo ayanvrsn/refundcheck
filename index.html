@@ -124,6 +124,7 @@ dd { margin: 0; text-align: right; font-variant-numeric: tabular-nums; }
       <p>Zcash regtest · MAYA mocknet · Sapling</p>
       <p>Нажмите «Перепроверить возврат», затем включите требование конфиденциальности. Сервер заново сверит запись провайдера, блокчейна и кошелька.</p>
       <label class="check"><input type="checkbox" id="maya-private"> Требовать конфиденциальность у провайдера</label>
+      <label class="check"><input type="checkbox" id="maya-adjust"> Прибавить 1 затоши к копии квитанции</label>
       <button type="button" class="primary" id="maya-replay">Перепроверить возврат</button>
       <div id="maya-replay-result" aria-live="polite" hidden></div>
     </section>
@@ -147,6 +148,8 @@ const english = {
   "Записанный возврат MAYAChain": "Recorded MAYAChain refund",
   "Нажмите «Перепроверить возврат», затем включите требование конфиденциальности. Сервер заново сверит запись провайдера, блокчейна и кошелька.": "Select Recheck refund, then enable the provider privacy requirement. The server checks the recorded provider, blockchain, and wallet evidence again.",
   "Требовать конфиденциальность у провайдера": "Require provider privacy",
+  "Прибавить 1 затоши к копии квитанции": "Add 1 zat to a copy of the receipt",
+  "Сумма в квитанции кошелька не совпадает с суммой возврата провайдера.": "The wallet receipt amount does not match the provider’s refund amount.",
   "Перепроверить возврат": "Recheck refund",
   "Укажите, требуется ли конфиденциальность у провайдера.": "Specify whether provider privacy is required.",
   "Получено": "Received",
@@ -722,14 +725,23 @@ function paintMayaReplay(report, output) {
 }
 
 function recheckMaya() {
-  checkRequest(mayaReplay, () => ({requireProviderPrivate: control('maya-private').checked}), control('maya-replay'));
+  checkRequest(mayaReplay, () => ({
+    requireProviderPrivate: control('maya-private').checked,
+    adjustReceipt: control('maya-adjust').checked,
+  }), control('maya-replay'));
 }
 
 control('maya-replay').addEventListener('click', recheckMaya);
 control('maya-private').addEventListener('change', recheckMaya);
+control('maya-adjust').addEventListener('change', recheckMaya);
 
 function paintError(check) {
   check.output.replaceChildren();
+  if (check === mayaReplay && check.error === 'Wallet did not decrypt the expected amount') {
+    add(check.output, 'span', 'FAIL', 'badge fail');
+    add(check.output, 'p', 'Сумма в квитанции кошелька не совпадает с суммой возврата провайдера.');
+    return;
+  }
   add(check.output, 'h2', 'Проверка не завершена');
   add(check.output, 'p', check.error);
 }
