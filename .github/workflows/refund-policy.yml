@@ -27,7 +27,7 @@ jobs:
       - name: Recorded refusal is stable
         run: python3 -B release_gate/refundcheck_release_gate.py release_gate/recorded-regtest.json --expect hold
       - name: Manual wallet receipt comparison
-        run: node --test test_wallet_check.cjs
+        run: node --test test_wallet_check.cjs test_maya_policy_pair.cjs
       - name: Verify both recorded refunds
         run: python3 refund_check.py verify
       - name: Require shielded receipt for the MAYA test route

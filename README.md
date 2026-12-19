@@ -17,7 +17,7 @@ Use the full public commit SHA referenced in the submission. From that checkout,
 REFUNDCHECK_OFFLINE=1 python3 refund_check.py serve
 ```
 
-Open the local URL printed in the terminal. In **Examples**, replay the recorded MAYA regtest refund. With the default policy it passes, because the output is shielded and the wallet recorded receipt. Turn on the provider-confidentiality requirement: the same evidence fails the stricter policy. This is an offline replay of a recorded case, not a live payment, a claim about all mainnet refunds, or a guarantee of anonymity.
+Open the local URL printed in the terminal. In **Examples**, replay the recorded MAYA regtest refund. With the default policy it passes, because the output is shielded and the wallet recorded receipt. The side-by-side comparison shows the same evidence failing the stricter provider-confidentiality policy. The checkbox chooses which result is used for the JSON export. This is an offline replay of a recorded case, not a live payment, a claim about all mainnet refunds, or a guarantee of anonymity.
 
 CLI fallbacks from the same checkout:
 

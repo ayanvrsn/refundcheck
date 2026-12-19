@@ -79,6 +79,18 @@ dd { margin: 0; text-align: right; font-variant-numeric: tabular-nums; }
 .privacy-verdict li { overflow-wrap: anywhere; }
 .privacy-verdict li a, .privacy-verdict li .help { display: block; }
 .refund-outcome { font-weight: 620; padding-bottom: 10px; }
+.policy-pair{margin:0 0 1rem;padding:clamp(1rem,3vw,1.45rem);border:1px solid #cad7d1;border-radius:1rem;background:linear-gradient(135deg,#f7faf8,#edf5f1);color:#15322b;color-scheme:light}
+.policy-pair h3,.policy-pair h4{margin:0;color:inherit;line-height:1.2}.policy-pair h3{font-size:clamp(1.35rem,4vw,1.9rem);margin:.36rem 0 .95rem}
+.policy-eyebrow{font-size:.72rem;font-weight:760;letter-spacing:.1em;margin:0;color:#3e5d53}
+.policy-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,16rem),1fr));gap:.68rem}
+.policy-card{margin:0;padding:.85rem;border:1px solid #d2ddd7;border-radius:.74rem;background:#fff;min-width:0;animation:policy-in .24s ease-out both}.policy-card:nth-child(2){animation-delay:.045s}
+.policy-card-heading{display:flex;align-items:center;justify-content:space-between;gap:.4rem;flex-wrap:wrap}
+.policy-chip{padding:.16rem .45rem;border:1px solid currentColor;border-radius:.35rem;font-size:.73rem;font-weight:780;letter-spacing:.045em}
+.policy-ok{color:#185338;background:#e5f3e9}.policy-fail{color:#832f27;background:#fff0eb}
+.policy-detail,.policy-foot{margin:.5rem 0 0;color:#355649;font-size:.9rem;line-height:1.45}
+.policy-foot{border-top:1px solid #cad7d1;padding-top:.6rem;margin-top:.75rem}
+@keyframes policy-in{from{opacity:.65;transform:translateY(4px)}to{opacity:1;transform:translateY(0)}}
+@media(prefers-reduced-motion:reduce){.policy-card{animation:none}}
 </style>
 </head>
 <body>
@@ -481,7 +493,7 @@ const control = id => document.getElementById(id);
 const orderCheck = {path: '/api/check', output: control('live-result'), serial: 0};
 const demoCheck = {path: '/api/demo', output: control('demo-result'), serial: 0};
 const mayaReplay = {
-  path: '/api/demo/maya', output: control('maya-replay-result'), serial: 0, paint: paintMayaReplay,
+  path: '/api/demo/maya', output: control('maya-replay-result'), serial: 0, paint: paintMayaReplay, fetchReport: fetchMayaPolicyPair,
 };
 const stage = control('stage');
 const source = control('source');
@@ -673,6 +685,67 @@ async function formRequest() {
   return data;
 }
 
+async function fetchReport(path, data) {
+  const response = await fetch(path, {
+    method: 'POST', headers: {'content-type': 'application/json'}, body: JSON.stringify(data),
+  });
+  const report = await response.json();
+  if (!response.ok) throw Error(report.error || 'Не удалось выполнить проверку.');
+  return report;
+}
+
+async function fetchMayaPolicyPair(path, selected) {
+  const [baseline, strict] = await Promise.all([
+    fetchReport(path, {...selected, requireProviderPrivate: false}),
+    fetchReport(path, {...selected, requireProviderPrivate: true}),
+  ]);
+  const pair = compareMayaPolicies(baseline, strict);
+  return {...(selected.requireProviderPrivate ? strict : baseline), pair};
+}
+
+function compareMayaPolicies(baseline, strict) {
+  if (!baseline || !strict || baseline.requireProviderPrivate !== false ||
+      strict.requireProviderPrivate !== true) return null;
+  const identity = ['refundTxid', 'zats', 'received', 'shielded', 'providerPrivate'];
+  if (typeof baseline.refundTxid !== 'string' || !baseline.refundTxid ||
+      !Number.isSafeInteger(baseline.zats) || baseline.zats <= 0 ||
+      identity.some(key => baseline[key] !== strict[key]) ||
+      typeof baseline.passed !== 'boolean' || typeof strict.passed !== 'boolean' ||
+      ['received', 'shielded', 'providerPrivate'].some(key => typeof baseline[key] !== 'boolean')) return null;
+  return { baselinePassed: baseline.passed, strictPassed: strict.passed,
+    providerConfidentiality: baseline.providerPrivate };
+}
+
+function renderMayaPolicyPair(output, pair) {
+  const en = language === 'en';
+  const frame = add(output, 'section', undefined, 'policy-pair');
+  frame.setAttribute('aria-label', en ? 'Same refund, two policies' : 'Один возврат, две политики');
+  add(frame, 'p', en ? 'RECORDED REGTEST · NOT LIVE' : 'СОХРАНЁННЫЙ REGTEST · НЕ LIVE', 'policy-eyebrow');
+  add(frame, 'h3', en ? 'Same refund, two policies' : 'Один возврат, две политики');
+  if (!pair) {
+    add(frame, 'p', en ? 'The two results could not be matched to the same recorded evidence.'
+      : 'Не удалось сопоставить оба результата с одной записью.', 'policy-detail');
+    return;
+  }
+  const grid = add(frame, 'div', undefined, 'policy-grid');
+  for (const [key, label, detail] of [
+    ['baselinePassed', en ? 'Wallet + chain' : 'Кошелёк и блокчейн',
+      en ? 'Wallet receipt and shielded output' : 'Получение кошельком и защищённый выход'],
+    ['strictPassed', en ? 'Strict policy' : 'Строгая политика',
+      en ? 'Also requires provider confidentiality' : 'Также требует конфиденциальности у провайдера'],
+  ]) {
+    const card = add(grid, 'article', undefined, 'policy-card');
+    const heading = add(card, 'div', undefined, 'policy-card-heading');
+    add(heading, 'h4', label);
+    add(heading, 'span', pair[key] ? 'PASS' : 'FAIL', pair[key] ? 'policy-chip policy-ok' : 'policy-chip policy-fail');
+    add(card, 'p', detail, 'policy-detail');
+  }
+  add(frame, 'p', pair.providerConfidentiality
+    ? (en ? 'Policy results are not a guarantee of privacy.' : 'Результат проверки не гарантирует приватность.')
+    : (en ? 'The provider disclosed refund details in this replay. Don’t promise a private refund.'
+      : 'В этом прогоне провайдер раскрыл детали возврата. Не обещайте приватный возврат.'), 'policy-foot');
+}
+
 async function checkRequest(check, getRequest, button) {
   const serial = ++check.serial;
   const output = check.output;
@@ -684,12 +757,8 @@ async function checkRequest(check, getRequest, button) {
   try {
     const data = await getRequest();
     if (serial !== check.serial) return;
-    const response = await fetch(check.path, {
-      method: 'POST', headers: {'content-type': 'application/json'}, body: JSON.stringify(data),
-    });
-    const report = await response.json();
+    const report = await (check.fetchReport || fetchReport)(check.path, data);
     if (serial !== check.serial) return;
-    if (!response.ok) throw Error(report.error || 'Не удалось выполнить проверку.');
     check.report = report;
     (check.paint || paintReport)(report, output);
   } catch (error) {
@@ -704,6 +773,7 @@ async function checkRequest(check, getRequest, button) {
 
 function paintMayaReplay(report, output) {
   output.replaceChildren();
+  renderMayaPolicyPair(output, report.pair);
   for (const [label, passed] of [
     ['Получено', report.received],
     ['Защищённый возврат', report.shielded],
