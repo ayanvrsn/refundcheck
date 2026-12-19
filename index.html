@@ -977,7 +977,6 @@ async function runDesk(mode) {
 for (const button of document.querySelectorAll('[data-desk]'))
   button.addEventListener('click',() => runDesk(button.dataset.desk));
 control('desk-private').addEventListener('change',() => { if (desk.mode) runDesk(desk.mode); });
-control('language').addEventListener('click',() => queueMicrotask(syncDesk));
 syncDesk();
 
 function paintError(check) {
@@ -995,6 +994,7 @@ control('language').addEventListener('click', () => {
   language = language === 'ru' ? 'en' : 'ru';
   try { localStorage.setItem('refundcheck-language', language); } catch {}
   localize();
+  syncDesk();
   syncFields();
   if (comparisonData) paintComparison();
   for (const check of [orderCheck, demoCheck, mayaReplay]) {
