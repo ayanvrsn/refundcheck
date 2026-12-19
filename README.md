@@ -2,6 +2,38 @@
 
 Локальный тест для интеграций Zcash. До депозита проверяет подписанную котировку Tidepool и предупреждает, будет ли возврат прозрачным. После отмены находит исходящий возврат по депозитному адресу заказа, сверяет его с независимым узлом Zcash Testnet и, при наличии, с записью получающего кошелька. Отдельный экран сравнивает контрольные прогоны Tidepool и MAYAChain.
 
+## Zcash Build Weekend 2026
+
+**Category VI — Developer Tools & Infrastructure**
+**Developer:** Ayan Abilbek · [English walkthrough](README.en.md)
+
+RefundCheck gives wallet and swap developers three separate answers: did the wallet record a receipt, was the return output shielded on-chain, and did the provider keep the refund details private? A shielded output is not proof of confidentiality across the whole integration.
+
+### Judge quickstart
+
+Use the full public commit SHA referenced in the submission. From that checkout, with Python 3.9+ and Node.js 18+:
+
+```sh
+REFUNDCHECK_OFFLINE=1 python3 refund_check.py serve
+```
+
+Open the local URL printed in the terminal. In **Examples**, replay the recorded MAYA regtest refund. With the default policy it passes, because the output is shielded and the wallet recorded receipt. Turn on the provider-confidentiality requirement: the same evidence fails the stricter policy. This is an offline replay of a recorded case, not a live payment, a claim about all mainnet refunds, or a guarantee of anonymity.
+
+CLI fallbacks from the same checkout:
+
+```sh
+REFUNDCHECK_OFFLINE=1 python3 refund_check.py demo --preset refund-replay --json
+REFUNDCHECK_OFFLINE=1 python3 refund_check.py demo --preset transparent-quote --json
+```
+
+The first replays a recorded Tidepool Testnet refund; the second is a separate, unfunded quote and intentionally exits with code 1 to signal the transparent address. Neither creates a transaction. The optional wallet receipt is a local observation, not proof of key ownership.
+
+### Prior work and AI assistance
+
+The [pre-event public prototype](https://github.com/ayanvrsn/refundcheck/commit/f040e1807c36fbdfb9a7346f05ed22ea385ac650) already included the CLI, local web app, Tidepool quote checks and recorded examples. This build adds interactive replay checks and a developer-facing Python integration interface. RefundCheck uses Tidepool, MAYAChain and Zcash nodes as external sources. AI assistants contributed to implementation, tests, documentation and demo preparation.
+
+[Competition rules](https://buildz.cash/#rules) · [README template](https://buildz.cash/guides/PROJECT-README-TEMPLATE.md)
+
 ## Установка через Homebrew
 
 ```sh

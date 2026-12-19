@@ -22,6 +22,10 @@ jobs:
         run: sha256sum -c SHA256SUMS
       - name: Unit tests
         run: python3 -B -m unittest discover -s probes -v
+      - name: Redacted decision gate tests
+        run: python3 -B -m unittest discover -s release_gate -v
+      - name: Recorded refusal is stable
+        run: python3 -B release_gate/refundcheck_release_gate.py release_gate/recorded-regtest.json --expect hold
       - name: Verify both recorded refunds
         run: python3 refund_check.py verify
       - name: Require shielded receipt for the MAYA test route

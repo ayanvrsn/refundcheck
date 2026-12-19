@@ -1,0 +1,10 @@
+{
+  "schema": "refundcheck.replay-decision.v1",
+  "source": "recorded-regtest",
+  "receiptConfirmed": true,
+  "shieldedOutput": true,
+  "providerConfidentiality": false,
+  "requireProviderPrivacy": true,
+  "selectedPolicyPassed": false,
+  "walletAction": "do-not-promise-private-refund"
+}
