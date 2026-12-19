@@ -9,6 +9,10 @@
 
 RefundCheck gives wallet and swap developers three separate answers: did the wallet record a receipt, was the return output shielded on-chain, and did the provider keep the refund details private? A shielded output is not proof of confidentiality across the whole integration.
 
+### What Refund Desk answers
+
+A support operator can distinguish a provider-reported return from a verified wallet receipt and choose the next action. The offline demo uses a single recorded MAYA regtest: no receipt, matching receipt, or a modified receipt amount. The privacy-policy result never substitutes for receipt status. The default shareable support handoff includes no addresses, transaction IDs or amounts.
+
 ### Judge quickstart
 
 Use the full public commit SHA referenced in the submission. From that checkout, with Python 3.9+ and Node.js 18+:
@@ -17,7 +21,7 @@ Use the full public commit SHA referenced in the submission. From that checkout,
 REFUNDCHECK_OFFLINE=1 python3 refund_check.py serve
 ```
 
-Open the local URL printed in the terminal. In **Examples**, replay the recorded MAYA regtest refund. With the default policy it passes, because the output is shielded and the wallet recorded receipt. The side-by-side comparison shows the same evidence failing the stricter provider-confidentiality policy. The checkbox chooses which result is used for the JSON export. This is an offline replay of a recorded case, not a live payment, a claim about all mainnet refunds, or a guarantee of anonymity.
+Open the local URL printed in the terminal. Use **Refund Desk** to compare **No wallet receipt**, **Matching receipt** and **Amount mismatch**. Then, in **Examples**, replay the recorded MAYA regtest refund. With the default policy it passes, because the output is shielded and the wallet recorded receipt. The side-by-side comparison shows the same evidence failing the stricter provider-confidentiality policy. The checkbox chooses which result is used for the JSON export. This is an offline replay of a recorded case, not a live payment, a claim about all mainnet refunds, or a guarantee of anonymity.
 
 CLI fallbacks from the same checkout:
 

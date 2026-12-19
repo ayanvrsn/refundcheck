@@ -130,6 +130,63 @@ def replay_maya(evidence, payload):
     }
 
 
+def refund_desk(evidence, payload):
+    """Recorded support workflow; check public records separately from wallet receipt."""
+    require(payload.keys() == {'receipt', 'requireProviderPrivate'}
+            and isinstance(payload['receipt'], str)
+            and payload['receipt'] in ('missing', 'recorded', 'mismatch')
+            and type(payload['requireProviderPrivate']) is bool, 'Invalid Refund Desk demo options')
+    mode, strict = payload['receipt'], payload['requireProviderPrivate']
+    folder = evidence / 'maya'
+    order = load(folder, 'order')
+    status = load(folder, 'maya-status')
+    event = load(folder, 'maya-refund-event')
+    observed = load(folder, 'observer-refund')
+    require(hashlib.sha256((folder / 'maya-status.json').read_bytes()).hexdigest()
+            == order['rawProviderSha256'], 'Recorded provider evidence changed')
+    inbound, outbound = order['inboundTxid'].lower(), order['outboundTxid'].lower()
+    items = [i for i in status['out_txs'] if i.get('chain') == 'ZEC'
+             and i.get('id', '').lower() == outbound
+             and i.get('memo', '').upper().split(':')[:2] == ['REFUND', inbound.upper()]]
+    require(len(items) == 1 and status['tx']['id'].lower() == inbound
+            and status['stages']['outbound_signed']['completed'] is True
+            and event['type'] == 'refund' and event['attributes']['id'].lower() == inbound
+            and event['attributes']['memo'] == status['tx']['memo'], 'Recorded provider refund could not be verified')
+    require(observed['network'] == 'zcash-regtest' and observed['txid'].lower() == outbound
+            and observed['confirmations'] >= 1 and observed['saplingOutputs'] > 0,
+            'Recorded network observation could not be verified')
+    disclosed = (bool(items[0].get('to_address')) and
+                 any(coin.get('asset') == 'ZEC.ZEC' and coin.get('amount') for coin in items[0]['coins']))
+    result = None
+    if mode != 'missing':
+        try:
+            result = replay_maya(evidence, {'requireProviderPrivate': strict,
+                                           'adjustReceipt': mode == 'mismatch'})
+        except ValueError as exc:
+            if mode != 'mismatch' or str(exc) != 'Wallet did not decrypt the expected amount':
+                raise
+    if result is not None:
+        require(mode == 'recorded' and result['received'] is True and result['refundTxid'].lower() == outbound,
+                'Recorded wallet receipt could not be verified')
+    outcome, next_action = {
+        'missing': ('receipt_unverified', 'request_wallet_receipt'),
+        'recorded': ('receipt_confirmed', 'resolve_receipt_inquiry'),
+        'mismatch': ('receipt_mismatch', 'reconcile_receipt_amount'),
+    }[mode]
+    return {
+        'schema': 'refundcheck.support-handoff.v1',
+        'source': 'recorded-regtest',
+        'case': 'maya-recorded-refund',
+        'outcome': outcome,
+        'nextAction': next_action,
+        'evidence': {'provider': 'reported', 'chain': 'recorded_shielded_output',
+                     'wallet': {'missing': 'not_provided', 'recorded': 'confirmed', 'mismatch': 'amount_mismatch'}[mode]},
+        'providerConfidentiality': 'disclosed' if disclosed else 'not_established',
+        'requireProviderPrivacy': strict,
+        'privacyPolicyPassed': result['passed'] if result is not None else None,
+    }
+
+
 def read_object(value):
     require(isinstance(value, dict), "Ожидается объект JSON.")
     return value
@@ -373,7 +430,7 @@ def build_server(evidence, port):
             if not self.local_request():
                 return self.send_json(403, {'error': 'Проверку можно вызвать только локально.'})
             try:
-                require(self.path in ('/api/check', '/api/demo', '/api/demo/maya'), 'Путь не найден.')
+                require(self.path in ('/api/check', '/api/demo', '/api/demo/maya', '/api/demo/refund-desk'), 'Путь не найден.')
                 require(self.headers.get_content_type() == 'application/json', 'Требуется JSON.')
                 size = int(self.headers.get('Content-Length', 0))
                 require(0 < size <= 400_000, 'Размер запроса превышает лимит или запрос пуст.')
@@ -383,6 +440,11 @@ def build_server(evidence, port):
                     result = run_preset(payload['preset'], evidence)
                 elif self.path == '/api/demo/maya':
                     result = replay_maya(evidence, payload)
+                elif self.path == '/api/demo/refund-desk':
+                    try:
+                        result = refund_desk(evidence, payload)
+                    except (ValueError, KeyError, TypeError, OSError, RuntimeError, subprocess.SubprocessError):
+                        return self.send_json(422, {'error': 'Recorded case unavailable or options invalid.'})
                 else:
                     result = run_check(payload)
             except (ValueError, RuntimeError) as err:

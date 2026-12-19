@@ -91,6 +91,17 @@ dd { margin: 0; text-align: right; font-variant-numeric: tabular-nums; }
 .policy-foot{border-top:1px solid #cad7d1;padding-top:.6rem;margin-top:.75rem}
 @keyframes policy-in{from{opacity:.65;transform:translateY(4px)}to{opacity:1;transform:translateY(0)}}
 @media(prefers-reduced-motion:reduce){.policy-card{animation:none}}
+#refund-desk{margin:0 0 1.2rem;padding:clamp(1rem,3vw,2rem);border:1px solid #c8ded8;border-radius:1.1rem;background:linear-gradient(145deg,#f9fcfa,#ecf6f2);color:#17352c}
+#refund-desk h1,#refund-desk h2,#refund-desk h3{color:inherit;line-height:1.2;margin:.3rem 0 .55rem}
+#refund-desk h1{font-size:clamp(1.7rem,4vw,2.55rem)}.desk-top{font-size:.72rem;font-weight:760;letter-spacing:.1em;color:#3a6253}
+.desk-modes{display:flex;gap:.5rem;flex-wrap:wrap;margin:.95rem 0 .65rem}.desk-modes button{min-height:44px;border:1px solid #8aad9e;padding:.5rem .76rem;border-radius:.58rem;background:white;color:#20483b;cursor:pointer}
+.desk-modes button[aria-pressed=true]{background:#1b5141;color:#fff;border-color:#1b5141}
+.desk-result{padding:clamp(.85rem,2vw,1.25rem);border-radius:.68rem;background:#fff;border:1px solid #d1e1d9;margin-top:.85rem}
+.desk-result h2[data-outcome]{padding-left:.67rem;border-left:4px solid #99621c}.desk-result h2[data-outcome=receipt_confirmed]{border-color:#337c60}.desk-result h2[data-outcome=receipt_mismatch]{border-color:#a64842}
+.desk-action{font-weight:660;margin:.38rem 0 .88rem}.desk-proof{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,13rem),1fr));gap:.5rem;margin:0}
+.desk-proof div{padding:.6rem .72rem;border-radius:.5rem;background:#f0f5f3}.desk-proof dt{font-weight:700}.desk-proof dd{margin:.22rem 0 0;color:#375748}.desk-privacy{padding-top:.62rem;border-top:1px solid #d1e1d9}
+.desk-result details{margin:.6rem 0 0}.desk-result textarea{width:100%;box-sizing:border-box}
+@media(prefers-reduced-motion:no-preference){.desk-result{animation:policy-in .24s ease-out}}
 </style>
 </head>
 <body>
@@ -101,6 +112,18 @@ dd { margin: 0; text-align: right; font-variant-numeric: tabular-nums; }
   </div>
 </header>
 <main>
+  <section id="refund-desk" aria-labelledby="desk-title">
+    <p class="desk-top" id="desk-eyebrow">СОХРАНЁННЫЙ REGTEST · НЕ LIVE</p>
+    <h1 id="desk-title">Refund Desk: где возврат?</h1>
+    <p id="desk-intro">После отмены обмена проверьте, что уже подтверждено и что дальше делать поддержке.</p>
+    <div class="desk-modes" aria-label="Demo receipt scenarios">
+      <button type="button" data-desk="missing" aria-pressed="false">Нет квитанции</button>
+      <button type="button" data-desk="recorded" aria-pressed="false">Сумма совпала</button>
+      <button type="button" data-desk="mismatch" aria-pressed="false">Сумма не совпала</button>
+    </div>
+    <label class="check"><input id="desk-private" type="checkbox"> <span id="desk-private-label">Проверять приватность у провайдера</span></label>
+    <div id="desk-out" role="status" aria-live="polite"><p id="desk-start">Выберите сценарий. Приложение проверит сохранённые данные, не отправляя деньги.</p></div>
+  </section>
   <section id="workbench">
     <div class="hero"><h1>Проверка возврата Zcash</h1><p class="intro">До отправки денег проверьте, куда обменник собирается их вернуть. После отмены сверьте его ответ с блокчейном и своим кошельком.</p></div>
     <div class="workgrid"><form id="form" class="box labform"><h2 id="form-provider">Tidepool · Zcash Testnet</h2>
@@ -850,6 +873,112 @@ function recheckMaya() {
 control('maya-replay').addEventListener('click', recheckMaya);
 control('maya-private').addEventListener('change', recheckMaya);
 control('maya-adjust').addEventListener('change', recheckMaya);
+
+const desk = {mode:null, report:null, serial:0};
+
+function deskCopy() {
+  const en = language === 'en';
+  return en ? {
+    eyebrow:'RECORDED REGTEST · NOT LIVE', title:'Refund Desk: where is the refund?',
+    intro:'After a swap is cancelled, see what support can verify and what to do next.',
+    missing:'No wallet receipt', recorded:'Matching receipt', mismatch:'Amount mismatch',
+    private:'Require provider confidentiality', start:'Choose a scenario. Nothing is sent on-chain.',
+    busy:'Checking recorded evidence…', unavailable:'Verification unavailable. Don’t infer that the refund failed.',
+    receipt_unverified:['Receipt not verified','Request the recipient’s wallet receipt. Keep the case open.'],
+    receipt_confirmed:['Receipt confirmed','Resolve the question of receipt. Review any privacy claim separately.'],
+    receipt_mismatch:['Receipt amount differs','Keep the case open. Reconcile the provider amount with the wallet receipt.'],
+    provider:'Provider', reported:'Recorded as refunded', chain:'Zcash evidence', chainYes:'Shielded output observed',
+    wallet:'Wallet evidence', not_provided:'Not provided', confirmed:'Matching receipt',
+    amount_mismatch:'Amount does not match', privacy:'Privacy policy',
+    disclosed:'Provider disclosed details in this replay.', unknown:'Provider confidentiality not established.',
+    pass:'PASS', fail:'FAIL', na:'Not evaluated', json:'Redacted support handoff (JSON)',
+    copy:'Copy handoff', copied:'Copied. Nothing was sent.', manual:'Copy the selected text manually.'
+  } : {
+    eyebrow:'СОХРАНЁННЫЙ REGTEST · НЕ LIVE', title:'Refund Desk: где возврат?',
+    intro:'После отмены обмена проверьте, что уже подтверждено и что дальше делать поддержке.',
+    missing:'Нет квитанции', recorded:'Сумма совпала', mismatch:'Сумма не совпала',
+    private:'Проверять приватность у провайдера', start:'Выберите сценарий. Транзакции не совершаются.',
+    busy:'Проверяем сохранённые данные…', unavailable:'Проверка недоступна. Это не означает, что возврата не было.',
+    receipt_unverified:['Получение не подтверждено','Запросите квитанцию получателя. Обращение пока не закрывайте.'],
+    receipt_confirmed:['Получение подтверждено','Закройте вопрос о получении. Приватность оцените отдельно.'],
+    receipt_mismatch:['Сумма не совпадает','Оставьте обращение открытым. Сверьте сумму провайдера с квитанцией кошелька.'],
+    provider:'Данные провайдера', reported:'Возврат указан в записи', chain:'Запись сети', chainYes:'Найден защищённый выход',
+    wallet:'Данные кошелька', not_provided:'Квитанции нет', confirmed:'Квитанция совпадает',
+    amount_mismatch:'Сумма не совпадает', privacy:'Политика приватности',
+    disclosed:'В этом прогоне провайдер раскрыл детали.', unknown:'Конфиденциальность у провайдера не подтверждена.',
+    pass:'PASS', fail:'FAIL', na:'Не оценена', json:'Отчёт для поддержки без идентификаторов (JSON)',
+    copy:'Копировать отчёт', copied:'Скопировано. Ничего не отправлено.', manual:'Скопируйте выделенный текст вручную.'
+  };
+}
+
+function syncDesk() {
+  const copy = deskCopy();
+  for (const key of ['eyebrow','title','intro']) control('desk-' + key).textContent = copy[key];
+  control('desk-private-label').textContent = copy.private;
+  for (const button of document.querySelectorAll('[data-desk]')) button.textContent = copy[button.dataset.desk];
+  if (desk.report) paintDesk(desk.report);
+  else if (control('desk-start')) control('desk-start').textContent = copy.start;
+}
+
+function paintDesk(report) {
+  const text = deskCopy();
+  const place = control('desk-out');
+  place.replaceChildren();
+  const fields = text[report.outcome];
+  if (!Array.isArray(fields)) { add(place, 'p', text.unavailable); return; }
+  const card = add(place,'section',undefined,'desk-result');
+  const heading = add(card,'h2',fields[0]); heading.dataset.outcome = report.outcome;
+  add(card,'p',fields[1],'desk-action');
+  const dl = add(card,'dl',undefined,'desk-proof');
+  for (const [label,value] of [[text.provider,text.reported],[text.chain,text.chainYes],
+    [text.wallet,text[report.evidence.wallet]]]) {
+    const row = add(dl,'div'); add(row,'dt',label); add(row,'dd',value);
+  }
+  const badge = report.privacyPolicyPassed === true ? text.pass :
+    report.privacyPolicyPassed === false ? text.fail : text.na;
+  add(card,'p',text.privacy + ': ' + badge + '. ' +
+    (report.providerConfidentiality === 'disclosed' ? text.disclosed : text.unknown),'desk-privacy');
+  const details = add(card,'details'); add(details,'summary',text.json);
+  const area = add(details,'textarea'); area.readOnly = true; area.rows = 9;
+  area.setAttribute('aria-label',text.json);
+  area.value = JSON.stringify({
+    schema: report.schema, source: report.source, outcome: report.outcome, nextAction: report.nextAction,
+    evidence: {provider:report.evidence.provider,chain:report.evidence.chain,wallet:report.evidence.wallet},
+    providerConfidentiality:report.providerConfidentiality,requireProviderPrivacy:report.requireProviderPrivacy,
+    privacyPolicyPassed:report.privacyPolicyPassed,
+  },null,2);
+  const btn = add(details,'button',text.copy); btn.type = 'button';
+  const notice = add(details,'p',''); notice.setAttribute('role','status');
+  btn.onclick = async () => {
+    try { await navigator.clipboard.writeText(area.value); notice.textContent = text.copied; }
+    catch { area.focus(); area.select(); notice.textContent = text.manual; }
+  };
+}
+
+async function runDesk(mode) {
+  const serial = ++desk.serial;
+  desk.mode = mode;
+  desk.report = null;
+  for (const button of document.querySelectorAll('[data-desk]'))
+    button.setAttribute('aria-pressed',String(button.dataset.desk === mode));
+  const place = control('desk-out');
+  place.replaceChildren(); add(place,'p',deskCopy().busy);
+  try {
+    const result = await fetchReport('/api/demo/refund-desk',
+      {receipt: mode, requireProviderPrivate: control('desk-private').checked});
+    if (serial !== desk.serial) return;
+    desk.report = result;
+    paintDesk(result);
+  } catch (_) {
+    if (serial !== desk.serial) return;
+    place.replaceChildren(); add(place,'p',deskCopy().unavailable);
+  }
+}
+for (const button of document.querySelectorAll('[data-desk]'))
+  button.addEventListener('click',() => runDesk(button.dataset.desk));
+control('desk-private').addEventListener('change',() => { if (desk.mode) runDesk(desk.mode); });
+control('language').addEventListener('click',() => queueMicrotask(syncDesk));
+syncDesk();
 
 function paintError(check) {
   check.output.replaceChildren();

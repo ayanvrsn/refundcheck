@@ -96,6 +96,46 @@ class ServerTests(unittest.TestCase):
             with self.subTest(payload=payload):
                 self.assertEqual(self.post(payload, '/api/demo/maya')[0], 422)
 
+    def test_refund_desk_three_outcomes_and_redacted_handoff(self):
+        expected = {
+            'missing': ('receipt_unverified', 'request_wallet_receipt', 'not_provided'),
+            'recorded': ('receipt_confirmed', 'resolve_receipt_inquiry', 'confirmed'),
+            'mismatch': ('receipt_mismatch', 'reconcile_receipt_amount', 'amount_mismatch'),
+        }
+        for state, (outcome, action, wallet) in expected.items():
+            with self.subTest(state=state):
+                options = {'receipt': state, 'requireProviderPrivate': False}
+                code, soft = self.post(options, '/api/demo/refund-desk')
+                hard_code, strict = self.post({**options, 'requireProviderPrivate': True}, '/api/demo/refund-desk')
+                self.assertEqual((code, hard_code), (200, 200))
+                self.assertEqual(set(soft), {
+                    'schema', 'source', 'case', 'outcome', 'nextAction', 'evidence',
+                    'providerConfidentiality', 'requireProviderPrivacy', 'privacyPolicyPassed',
+                })
+                self.assertEqual(soft['source'], 'recorded-regtest')
+                self.assertEqual((soft['outcome'], soft['nextAction']), (outcome, action))
+                self.assertEqual(strict['outcome'], outcome)
+                self.assertEqual(strict['nextAction'], action)
+                self.assertEqual(strict['evidence'], soft['evidence'])
+                self.assertEqual(soft['evidence'], {
+                    'provider': 'reported', 'chain': 'recorded_shielded_output', 'wallet': wallet,
+                })
+                self.assertEqual(soft['providerConfidentiality'], 'disclosed')
+                self.assertIs(soft['privacyPolicyPassed'], True if state == 'recorded' else None)
+                self.assertIs(strict['privacyPolicyPassed'], False if state == 'recorded' else None)
+                # The API returns only fixed reason/status values, not user-specific evidence.
+                self.assertNotRegex(json.dumps(strict), r'[0-9a-f]{64}')
+                self.assertNotIn('zats', strict)
+
+    def test_refund_desk_invalid_selection_does_not_return_a_decision(self):
+        for payload in ({'receipt': 'arbitrary', 'requireProviderPrivate': False},
+                        {'receipt': [], 'requireProviderPrivate': False},
+                        {'receipt': 'recorded', 'requireProviderPrivate': 1},
+                        {'receipt': 'missing', 'requireProviderPrivate': True, 'txid': 'ignored'}):
+            code, msg = self.post(payload, '/api/demo/refund-desk')
+            self.assertEqual(code, 422)
+            self.assertEqual(set(msg), {'error'})
+
     def test_parameters(self):
         status, report = self.post({
             'stage': 'preflight',
