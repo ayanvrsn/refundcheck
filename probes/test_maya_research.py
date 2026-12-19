@@ -18,7 +18,7 @@ class MayaResearchTests(unittest.TestCase):
         pages = [
             {'actions': [action([leg(), leg(asset='BTC.BTC')]), action([leg(address='')], date=1)],
              'meta': {'nextPageToken': 'private test token'}},
-            {'actions': [action([leg()]), action([leg(amount='0')], date=2),
+            {'actions': [action([leg(), leg(asset='BTC.BTC')]), action([leg(amount='0')], date=2),
                          action([leg()], status='pending'), action([leg(asset='BTC.BTC')], date=3)],
              'meta': {}},
         ]
