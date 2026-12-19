@@ -11,7 +11,7 @@ from unittest.mock import patch
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT))
 from probes import refund_privacy
-from refund_check import build_server, comparison
+from refund_check import build_server, comparison, shielded
 
 
 class ServerTests(unittest.TestCase):
@@ -63,6 +63,26 @@ class ServerTests(unittest.TestCase):
                     self.assertEqual(report['checks']['promise']['code'], 'PROMISE_WARNING_CONFIRMED')
                 if preset == 'multi-receiver-ua':
                     self.assertEqual(report['provider'], expected_provider)
+
+    def test_maya_replay_checks_recorded_evidence_for_each_policy(self):
+        with patch('refund_check.shielded', wraps=shielded) as verify:
+            for required in (False, True):
+                status, report = self.post({'requireProviderPrivate': required}, '/api/demo/maya')
+                self.assertEqual(status, 200, report)
+                self.assertIs(report['received'], True)
+                self.assertIs(report['shielded'], True)
+                self.assertIs(report['providerPrivate'], False)
+                self.assertIs(report['passed'], not required)
+                order = json.loads((ROOT / 'evidence/maya/order.json').read_bytes())
+                self.assertEqual(report['refundTxid'], order['outboundTxid'])
+                self.assertEqual(report['zats'], order['refundAmountZat'])
+            self.assertEqual(verify.call_count, 2)
+            verify.assert_called_with(ROOT / 'evidence/maya')
+
+    def test_maya_replay_rejects_order_fields_and_requires_boolean(self):
+        for payload in ({}, {'requireProviderPrivate': 1}, {'requireProviderPrivate': True, 'receipt': {}}):
+            with self.subTest(payload=payload):
+                self.assertEqual(self.post(payload, '/api/demo/maya')[0], 422)
 
     def test_parameters(self):
         status, report = self.post({

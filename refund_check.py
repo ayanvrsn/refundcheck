@@ -109,6 +109,24 @@ def comparison(evidence):
         transparent(evidence / "tidepool"), shielded(evidence / "maya")]}
 
 
+def replay_maya(evidence, payload):
+    require(payload.keys() == {'requireProviderPrivate'} and type(payload['requireProviderPrivate']) is bool,
+            'Укажите, требуется ли конфиденциальность у провайдера.')
+    case = shielded(evidence / 'maya')
+    received = case['recipientConfirmed']
+    shielded_return = case['pool'] == 'sapling'
+    provider_private = not (case['providerDisclosesRecipient'] or case['providerDisclosesAmount'])
+    return {
+        'refundTxid': case['refundTxid'],
+        'zats': case['zats'],
+        'received': received,
+        'shielded': shielded_return,
+        'providerPrivate': provider_private,
+        'requireProviderPrivate': payload['requireProviderPrivate'],
+        'passed': received and shielded_return and (provider_private or not payload['requireProviderPrivate']),
+    }
+
+
 def read_object(value):
     require(isinstance(value, dict), "Ожидается объект JSON.")
     return value
@@ -333,7 +351,7 @@ def build_server(evidence, port):
             if not self.local_request():
                 return self.send_json(403, {'error': 'Проверку можно вызвать только локально.'})
             try:
-                require(self.path in ('/api/check', '/api/demo'), 'Путь не найден.')
+                require(self.path in ('/api/check', '/api/demo', '/api/demo/maya'), 'Путь не найден.')
                 require(self.headers.get_content_type() == 'application/json', 'Требуется JSON.')
                 size = int(self.headers.get('Content-Length', 0))
                 require(0 < size <= 400_000, 'Размер запроса превышает лимит или запрос пуст.')
@@ -341,6 +359,8 @@ def build_server(evidence, port):
                 if self.path == '/api/demo':
                     require(payload.keys() == {'preset'}, 'Укажите только имя примера.')
                     result = run_preset(payload['preset'], evidence)
+                elif self.path == '/api/demo/maya':
+                    result = replay_maya(evidence, payload)
                 else:
                     result = run_check(payload)
             except (ValueError, RuntimeError) as err:

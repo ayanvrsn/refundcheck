@@ -119,6 +119,14 @@ dd { margin: 0; text-align: right; font-variant-numeric: tabular-nums; }
     <p class="footer-note">Проверки доступны через CLI с кодом выхода для CI. Обмены с реальными средствами не выполняются.</p>
   </section>
   <section id="examples" hidden>
+    <section class="box" aria-labelledby="maya-replay-title">
+      <h2 id="maya-replay-title">Записанный возврат MAYAChain</h2>
+      <p>Zcash regtest · MAYA mocknet · Sapling</p>
+      <p>Нажмите «Перепроверить возврат», затем включите требование конфиденциальности. Сервер заново сверит запись провайдера, блокчейна и кошелька.</p>
+      <label class="check"><input type="checkbox" id="maya-private"> Требовать конфиденциальность у провайдера</label>
+      <button type="button" class="primary" id="maya-replay">Перепроверить возврат</button>
+      <div id="maya-replay-result" aria-live="polite" hidden></div>
+    </section>
     <section class="presets" aria-labelledby="presets-title">
       <h2 id="presets-title">Офлайн-демо</h2>
       <button type="button" data-preset="transparent-quote">Прозрачный адрес в котировке</button>
@@ -136,6 +144,17 @@ dd { margin: 0; text-align: right; font-variant-numeric: tabular-nums; }
 <script>
 'use strict';
 const english = {
+  "Записанный возврат MAYAChain": "Recorded MAYAChain refund",
+  "Нажмите «Перепроверить возврат», затем включите требование конфиденциальности. Сервер заново сверит запись провайдера, блокчейна и кошелька.": "Select Recheck refund, then enable the provider privacy requirement. The server checks the recorded provider, blockchain, and wallet evidence again.",
+  "Требовать конфиденциальность у провайдера": "Require provider privacy",
+  "Перепроверить возврат": "Recheck refund",
+  "Укажите, требуется ли конфиденциальность у провайдера.": "Specify whether provider privacy is required.",
+  "Получено": "Received",
+  "Защищённый возврат": "Shielded refund",
+  "Конфиденциальность у провайдера": "Provider privacy",
+  "Провайдер раскрыл адрес получателя и сумму.": "The provider disclosed the recipient address and amount.",
+  "Итог по выбранным требованиям": "Result for selected requirements",
+
   "RefundCheck — проверка возвратов Zcash": "RefundCheck — Zcash refund checks",
   "Разделы": "Sections",
   "Проверить заказ": "Check an order",
@@ -458,6 +477,9 @@ refresh.addEventListener('click', load);
 const control = id => document.getElementById(id);
 const orderCheck = {path: '/api/check', output: control('live-result'), serial: 0};
 const demoCheck = {path: '/api/demo', output: control('demo-result'), serial: 0};
+const mayaReplay = {
+  path: '/api/demo/maya', output: control('maya-replay-result'), serial: 0, paint: paintMayaReplay,
+};
 const stage = control('stage');
 const source = control('source');
 const provider = control('provider');
@@ -666,7 +688,7 @@ async function checkRequest(check, getRequest, button) {
     if (serial !== check.serial) return;
     if (!response.ok) throw Error(report.error || 'Не удалось выполнить проверку.');
     check.report = report;
-    paintReport(report, output);
+    (check.paint || paintReport)(report, output);
   } catch (error) {
     if (serial === check.serial) {
       check.error = error.message;
@@ -676,6 +698,35 @@ async function checkRequest(check, getRequest, button) {
     if (button && serial === check.serial) button.disabled = false;
   }
 }
+
+function paintMayaReplay(report, output) {
+  output.replaceChildren();
+  for (const [label, passed] of [
+    ['Получено', report.received],
+    ['Защищённый возврат', report.shielded],
+    ['Конфиденциальность у провайдера', report.providerPrivate],
+    ['Итог по выбранным требованиям', report.passed],
+  ]) {
+    const line = add(output, 'div', undefined, 'result-line');
+    add(line, 'span', passed ? 'PASS' : 'FAIL', 'badge ' + (passed ? 'pass' : 'fail'));
+    add(line, 'strong', label);
+    if (label === 'Конфиденциальность у провайдера' && !passed) {
+      add(line, 'p', 'Провайдер раскрыл адрес получателя и сумму.');
+    }
+  }
+  const details = add(output, 'details', undefined, 'ids');
+  add(details, 'summary', 'Идентификаторы');
+  const fields = add(details, 'dl');
+  field(fields, 'TXID возврата', report.refundTxid);
+  add(details, 'p', report.zats + ' zats');
+}
+
+function recheckMaya() {
+  checkRequest(mayaReplay, () => ({requireProviderPrivate: control('maya-private').checked}), control('maya-replay'));
+}
+
+control('maya-replay').addEventListener('click', recheckMaya);
+control('maya-private').addEventListener('change', recheckMaya);
 
 function paintError(check) {
   check.output.replaceChildren();
@@ -689,8 +740,8 @@ control('language').addEventListener('click', () => {
   localize();
   syncFields();
   if (comparisonData) paintComparison();
-  for (const check of [orderCheck, demoCheck]) {
-    if (check.report) paintReport(check.report, check.output);
+  for (const check of [orderCheck, demoCheck, mayaReplay]) {
+    if (check.report) (check.paint || paintReport)(check.report, check.output);
     if (check.error) paintError(check);
   }
 });
