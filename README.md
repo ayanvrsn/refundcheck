@@ -1,11 +1,13 @@
 # RefundCheck
 
-Локальный тест для интеграций Zcash. До депозита проверяет подписанную котировку Tidepool и предупреждает, будет ли возврат прозрачным. После отмены находит исходящий возврат по депозитному адресу заказа, сверяет его с независимым узлом Zcash Testnet и, при наличии, с записью получающего кошелька. Отдельный экран сравнивает контрольные прогоны Tidepool и MAYAChain.
+RefundCheck helps wallet support and developer teams investigate Zcash swap refunds. **Refund Desk** separates what the swap provider reported, what the blockchain evidence shows, and what the receiving wallet recorded. Its offline demo makes clear when to request a wallet receipt, confirm receipt, or investigate an amount mismatch.
+
+The CLI also checks supported Tidepool quotes before deposit and replays recorded refund evidence. A shielded output alone does not prove that the provider kept the details private.
 
 ## Zcash Build Weekend 2026
 
 **Category VI — Developer Tools & Infrastructure**
-**Developer:** Ayan Abilbek · [English walkthrough](README.en.md)
+**Developer:** Ayan Abilbek
 
 RefundCheck gives wallet and swap developers three separate answers: did the wallet record a receipt, was the return output shielded on-chain, and did the provider keep the refund details private? A shielded output is not proof of confidentiality across the whole integration.
 
@@ -35,7 +37,7 @@ The first replays a recorded Tidepool Testnet refund; the second is a separate, 
 ### Wallet tools
 
 - **Developer decision (JSON):** copy a redacted recorded-regtest result. The [release gate](release_gate/README.md) checks whether an expected result changes between versions.
-- **Wallets / Кошельки:** compare details shown in Zingo PC, Unstoppable Wallet or another wallet. It is a [manual offline check](docs/wallet-compatibility.md), not native wallet integration or proof of private receipt.
+- **Wallets:** compare details shown in Zingo PC, Unstoppable Wallet or another wallet. It is a [manual offline check](docs/wallet-compatibility.md), not native wallet integration or proof of private receipt.
 
 ### Prior work and AI assistance
 
@@ -43,7 +45,9 @@ The [pre-event public prototype](https://github.com/ayanvrsn/refundcheck/commit/
 
 [Competition rules](https://buildz.cash/#rules) · [README template](https://buildz.cash/guides/PROJECT-README-TEMPLATE.md)
 
-## Установка через Homebrew
+## Install with Homebrew
+
+For Build Weekend judging, use the exact submitted Git commit and [Judge quickstart](#judge-quickstart), not the packaged release.
 
 ```sh
 brew install ayanvrsn/refundcheck/refundcheck
@@ -52,34 +56,34 @@ refundcheck demo
 refundcheck demo --preset refund-replay --json
 ```
 
-Сохранённые сценарии работают без браузера и сети. Отдельный пресет сохраняет коды выхода 0, 1 и 2.
+Run any saved scenario without a browser or network. An individual preset preserves exit codes 0, 1 and 2.
 
-Справка и примеры доступны через `refundcheck preflight --help`, `refundcheck audit --help` и `refundcheck demo --help`. Для подписанного заказа `refundcheck audit --promise promise.json --wallet receipt.json` берёт адрес из обещания. Явно переданный адрес или снимок `--replay` должны относиться к тому же заказу.
+Use `refundcheck preflight --help`, `refundcheck audit --help` and `refundcheck demo --help` for command-specific help. For a signed order, `refundcheck audit --promise promise.json --wallet receipt.json` reads the deposit address from the promise. An explicit deposit address or replay must match the same order.
 
-## Можно ли обещать приватный возврат
+## Can a private refund be promised?
 
-Кошелёк хочет показать пользователю «Если обмен не состоится, средства вернутся на защищённый адрес». RefundCheck проверяет, можно ли дать это обещание до отправки денег.
+A wallet wants to tell the user, “If the swap fails, your funds will go back to a shielded address.” RefundCheck determines whether the wallet can make that promise before funds are sent.
 
-| Сценарий | Ожидаемый результат | Команда CLI |
+| Scenario | Expected result | CLI command |
 |---|---|---|
-| S1. Прозрачный адрес в подписанной котировке Tidepool | `no` · `TRANSPARENT_ADDRESS` | `python3 refund_check.py preflight --quote examples/new-unfunded-quote.json --require shielded --json` |
-| S2. Возврат после отмены, с квитанцией и обещанием | Вернулись 0,004 TAZ. Кошелёк подтвердил получение. В блокчейне видны адрес и сумма выхода. `PROMISE_WARNING_CONFIRMED` | `python3 refund_check.py audit --replay examples/tidepool-audit.json --wallet evidence/tidepool/wallet-receipt.json --promise examples/tidepool-promise.json --require received --require promise --json` |
-| S3. UA с несколькими получателями | `unknown` · `UA_RECEIVER_CHOICE_UNKNOWN` | `python3 refund_check.py preflight --provider maya-mainnet --refund-to "$(python3 -c 'import json; print(json.load(open("examples/fixtures/addresses.json"))["addresses"]["ua-main-t-s-o"])')" --require shielded --json` |
-| S4. Sapling-возврат MAYA в regtest | `yes` · `SHIELDED_SUPPORTED` | `python3 refund_check.py preflight --provider maya-regtest --refund-to "$(python3 -c 'import json; print(json.load(open("evidence/maya/order.json"))["destination"])')" --require shielded --json` |
+| S1. Transparent address in a signed Tidepool quote | `no` · `TRANSPARENT_ADDRESS` | `python3 refund_check.py preflight --quote examples/new-unfunded-quote.json --require shielded --json` |
+| S2. Refund after cancellation, with wallet receipt and promise | 0.004 TAZ was refunded. The wallet confirmed receipt. The output address and amount are visible on-chain. `PROMISE_WARNING_CONFIRMED` | `python3 refund_check.py audit --replay examples/tidepool-audit.json --wallet evidence/tidepool/wallet-receipt.json --promise examples/tidepool-promise.json --require received --require promise --json` |
+| S3. Unified address with multiple receivers | `unknown` · `UA_RECEIVER_CHOICE_UNKNOWN` | `python3 refund_check.py preflight --provider maya-mainnet --refund-to "$(python3 -c 'import json; print(json.load(open("examples/fixtures/addresses.json"))["addresses"]["ua-main-t-s-o"])')" --require shielded --json` |
+| S4. MAYA Sapling refund on regtest | `yes` · `SHIELDED_SUPPORTED` | `python3 refund_check.py preflight --provider maya-regtest --refund-to "$(python3 -c 'import json; print(json.load(open("evidence/maya/order.json"))["destination"])')" --require shielded --json` |
 
-| Вердикт | Действие кошелька | Код выхода с `--require shielded` |
+| Verdict | Wallet action | Exit code with `--require shielded` |
 |---|---|---|
-| `yes` | Можно показать обещание приватного возврата с этой оговоркой. Окончательно его подтвердит audit после транзакции. | 0 |
-| `no` | Не показывайте обещание приватного возврата. Предупредите пользователя или остановите операцию, если он выбрал приватный возврат. | 1 |
-| `unknown` | Не показывайте обещание приватного возврата. Покажите нейтральное предупреждение и проверьте возврат командой audit после транзакции. | 2 |
-| `risk` | Остановите операцию: смените адрес возврата или провайдера. | 1 |
+| `yes` | You may show a private-refund promise with this caveat. audit confirms it after the transaction. | 0 |
+| `no` | Do not show a private-refund promise. Warn the user, or stop if they chose a private refund. | 1 |
+| `unknown` | Do not show a private-refund promise. Show a neutral warning and check the refund with audit after the transaction. | 2 |
+| `risk` | Stop the operation: change the refund address or the provider. | 1 |
 
 ```sh
 python3 refund_check.py preflight --quote quote.json --require shielded --json --promise-out promise.json
-# 0 — можно обещать; 1 — нельзя (предупредить или остановить); 2 — не установлено
+# 0 means the wallet can promise; 1 means warn or stop; 2 means undetermined
 ```
 
-Объект `refundPrivacy` из отчёта S1.
+The S1 report contains a `refundPrivacy` object. The excerpt below shows only the English message fields.
 
 ```json
 {
@@ -125,45 +129,43 @@ python3 refund_check.py preflight --quote quote.json --require shielded --json -
     }
   ],
   "userMessage": {
-    "ru": "В этом заказе Tidepool Testnet указан прозрачный адрес возврата. Если произойдёт возврат, адрес и сумма выхода будут видны в блокчейне.",
     "en": "This Tidepool Testnet order uses a transparent refund address. If a refund happens, the output address and amount will be visible on-chain."
   },
   "developerHint": {
-    "ru": "Не показывайте обещание приватного возврата. Предупредите пользователя или остановите операцию, если он выбрал приватный возврат.",
     "en": "Do not show a private-refund promise. Warn the user, or stop if they chose a private refund."
   },
   "finalAnswerAfterRefund": false
 }
 ```
 
-Тип адреса не даёт ответа сам по себе. Вердикт учитывает получателей адреса возврата и подтверждённые возможности выбранного провайдера, записанные вместе с доказательствами в [реестре провайдеров](providers.json).
+The address type alone cannot answer the question. The verdict uses the refund address's receivers and the selected provider's confirmed capabilities, with evidence recorded in the [provider registry](providers.json).
 
-**Ограничения.** На Tidepool проверен только прозрачный возврат. Основания для `yes` у MAYAChain зависят от сети. Для regtest это собственный прогон на v1.129.0, для mainnet — публичная историческая запись. Для UA с несколькими получателями без документированной политики выбора окончательный ответ возможен только после возврата. Файл [примера обещания](examples/tidepool-promise.json) создан задним числом по сохранённой котировке для демонстрации проверки.
+**Limitations.** The verified Tidepool refund used a transparent output. MAYAChain's `yes` verdict draws on an own regtest run on v1.129.0 for regtest and a historical public record for mainnet. With a multi-receiver UA and no documented receiver-selection policy, the definitive answer comes from the refund. The [example promise](examples/tidepool-promise.json) was created retrospectively from a saved quote to demonstrate how the audit works.
 
-Tidepool отклонил UA в пробной котировке. S3 использует MAYAChain mainnet и не требует создания заказа. [Пробные запросы](evidence/tidepool/refund-address-probe.json)
+Tidepool rejected the UA in a dry quote. S3 uses MAYAChain mainnet and runs without creating an order. [Dry quote results](evidence/tidepool/refund-address-probe.json)
 
-## Проверить за пять минут
+## Get started in five minutes
 
-Требуются Python 3.9+ и Node.js 18+ для Ed25519. Установка пакетов не нужна. Если исполняемого файла Node.js нет в `PATH`, задайте его абсолютный путь через `REFUND_NODE`. Из каталога проекта запустите `python3 refund_check.py serve` и откройте [RefundCheck](http://127.0.0.1:4325/).
+You need Python 3.9+ and Node.js 18+ for Ed25519. No packages are required. Set `REFUND_NODE` to the absolute path to your Node.js executable if it is outside `PATH`. From the project directory, run `python3 refund_check.py serve` and open [RefundCheck](http://127.0.0.1:4325/).
 
-1. Во вкладке «Проверить заказ» выберите источник и введите свой депозитный адрес, адрес возврата или загрузите подписанную котировку. Готовый офлайн-сценарий можно запустить во вкладке «Примеры».
-2. Для своего заказа выберите **Мой заказ по депозитному адресу** и вставьте публичный `quote.depositAddress`. Это адрес депозита, который назначил Tidepool, а не адрес вашего кошелька или UUID. Можно также загрузить подписанный ответ `/v0/quote` в формате JSON. Для файла проверка до депозита работает офлайн. В частности, предоставленный файл сам по себе не доказывает, какие данные доступны в публичном API.
-3. После возврата выберите **После обмена** и тот же депозитный адрес. Возвращаемая сумма определяется из терминального ответа обменника, без привязки к демо-сумме. Проверяются исходные депозиты, отдельная помеченная провайдером выплата Zcash, точная сумма и адрес её подтверждённого выхода. Без файла кошелька результат получения остаётся «Не установлено».
-4. Добавьте локальный экспорт `gettransaction REFUND_TXID` (zecd) или квитанцию `zcash-wallet-observation/v1`. Нужны txid, совпадающий blockhash, подтверждения, строка получения с адресом, индексом выхода и суммой. Экспорт не передаётся Tidepool или обозревателю. Владение приватным ключом независимо от владельца файла такая проверка не доказывает.
+1. In **Check order**, select a source and enter your deposit or refund address, or upload your signed quote. For a ready-made offline walkthrough, open **Examples** and select a scenario.
+2. For your own order, select the deposit address source and paste the public `quote.depositAddress` assigned by Tidepool. You can also upload a signed JSON response from `/v0/quote`. A quote file can be checked offline. Public API disclosures are checked separately from the file.
+3. After the refund, select the post-swap stage and use the same deposit address. RefundCheck reads the amount from the provider's terminal status, checks the original deposits, and verifies the outgoing Zcash transaction identified by the provider against the amount and address of the confirmed output. Without a wallet file, receipt stays undetermined.
+4. Add a local `gettransaction REFUND_TXID` export from zecd or a `zcash-wallet-observation/v1` receipt. The check uses the txid, matching blockhash, confirmations, and receive entry with the address, output index, and amount. The export stays local to RefundCheck. Ownership of the private key requires separate evidence.
 
-[Два проверенных примера](http://127.0.0.1:4325/#examples) · [Мост Tidepool и поддерживаемые адреса](https://www.usetidepool.tech/docs/guides/bridge-zcash-testnet)
+[Two verified examples](http://127.0.0.1:4325/#examples) · [Tidepool bridge and supported addresses](https://www.usetidepool.tech/docs/guides/bridge-zcash-testnet)
 
-На этапе «После обмена» загрузите `promise.json`, чтобы взять депозитный адрес из файла и сверить записанный вердикт с подписанной котировкой и возвратом. Дата создания файла и ID провайдера не подписаны. Если исходный реестр провайдера отличается от текущего, исторический вердикт остаётся неподтверждённым.
+In **After swap**, upload `promise.json` to prefill the deposit address from the file and compare its verdict with the verified quote and the refund. The file records a local claim. Its timestamp and the provider’s correlation ID are unsigned metadata. If the original provider registry differs from the current registry, the historical verdict stays undetermined.
 
 ## MAYAChain mainnet
 
-Кнопка **EN / RU** переключает язык сайта. Во вкладке «После обмена» выберите **MAYAChain mainnet** и укажите TXID исходного депозита Zcash. Аудит сопоставит запись о возврате нативного ZEC в Midgard с подтверждёнными транзакциями депозита и возврата. Приток в Sapling, Orchard и Ironwood отображается отдельно. Сам по себе приток оставляет статус получения неопределённым.
+Select **EN** in the header to switch languages. Under **After swap**, select **MAYAChain mainnet** and enter the original Zcash deposit TXID. The audit compares Midgard's native ZEC refund action with the confirmed deposit and refund transactions from an independent Zcash observer. It reports the public Sapling, Orchard and Ironwood net pool inflows separately. An inflow alone leaves receipt unknown.
 
 ```sh
 refundcheck audit --provider maya-mainnet --inbound-txid "$INBOUND_TXID" --json
 ```
 
-Для прозрачного выхода подходит JSON `gettransaction`. Для защищённого возврата сохраните локальный экспорт записей получателя:
+Use `gettransaction` JSON for a transparent receipt. For shielded receipt, wrap the wallet’s address-scoped `z_listreceivedbyaddress` export in a local JSON object:
 
 ```sh
 zcash-cli z_listreceivedbyaddress "$REFUND_ADDRESS" 1 |
@@ -175,63 +177,63 @@ refundcheck audit --provider maya-mainnet --inbound-txid "$INBOUND_TXID" \
   --wallet receipt.json --require received --json
 ```
 
-Для `REFUND_BLOCK_HASH` возьмите хеш блока возврата из своего узла. Аудит сверяет адрес, пул, индексы записей, сумму и блок. Экспорт остаётся локальным, без ключей и memo. Для Ironwood в экспорте должен быть явно указан этот пул. Подписанные обещания и повтор сохранённых API-ответов доступны для Tidepool Testnet.
+Set `REFUND_BLOCK_HASH` from the local node at the refund block height. The audit checks the exact recipient, block, pool, note indices and amount against the provider and observer data. The file is a local wallet observation and contains no keys or memos. Ironwood requires an export that identifies the pool explicitly. Signed promises and saved API replays remain available for Tidepool Testnet.
 
-## CLI и проверка релиза
+## CLI and release checks
 
 ```sh
-# Офлайн-пример. Прозрачный маршрут возвращает код 1.
+# Offline example. The transparent test route exits 1.
 python3 refund_check.py demo --preset transparent-quote
 
-# Любая поддержанная подписанная котировка или существующий заказ
+# Any supported signed quote or existing order
 python3 refund_check.py preflight --quote quote.json --require shielded
 python3 refund_check.py preflight --deposit-address "$DEPOSIT_ADDRESS" --json
 
-# Проверьте свой заказ. Депозитный адрес берётся из файла обещания.
+# Audit your own order. The deposit address comes from the promise file.
 python3 refund_check.py audit --promise promise.json \
   --wallet receipt.json --require received --require promise --save run.json
 
-# Повтор без сети, с проверкой подписи и связей между источниками
+# Replay without network access, including signature and source consistency checks
 python3 refund_check.py audit --replay run.json --wallet receipt.json --require received
 python3 refund_check.py verify --case maya --require shielded --require received
 
-# Проверка параметров и сверка обещания по сохранённым данным
+# Check order parameters and verify a promise against recorded data
 python3 refund_check.py preflight --provider maya-mainnet --refund-to "$(python3 -c 'import json; print(json.load(open("examples/fixtures/addresses.json"))["addresses"]["ua-main-t-s-o"])')" --require shielded --json
 python3 refund_check.py preflight --provider maya-regtest --refund-to "$(python3 -c 'import json; print(json.load(open("evidence/maya/order.json"))["destination"])')" --require shielded --json
 python3 refund_check.py audit --replay examples/tidepool-audit.json --wallet evidence/tidepool/wallet-receipt.json --promise examples/tidepool-promise.json --require received --require promise --json
 ```
 
-Ключ `--require` можно задать несколько раз. `shielded` проверяет тип ожидаемого или фактического возвратного выхода. `provider-private` оценивает раскрытие адреса или условий в проверенном публичном ответе провайдера. `received` требует совпадающую запись получателя. Коды выхода: **0** — все выбранные требования выполнены (без требований — информационный отчёт), **1** — выявлено нарушение, **2** — не хватает данных, ошибочен ввод или недоступен источник. При нарушении одного и неопределённости другого требования приоритет имеет код 1. В JSON каждый результат остаётся отдельным. Для просроченной котировки отчёт показывает исторические условия.
+Repeat `--require` to select multiple checks. `shielded` checks the expected or actual refund output. `provider-private` assesses whether the provider's public response discloses the address or order terms. `received` requires a matching record from the receiving wallet. Exit **0** means all selected requirements were satisfied, or the report is informational without selected requirements. Exit **1** means a requirement was violated. Exit **2** means insufficient data, invalid input, or an unavailable source. A failed requirement takes priority over an undetermined one. Each result has its own entry in JSON. For expired quotes, the report presents the recorded terms.
 
-`--save` создаёт отдельный новый файл с публичными ответами; локальную квитанцию передают при повторе отдельно. [Готовый workflow GitHub Actions](.github/workflows/refund-policy.yml) рассчитан на размещение этого каталога в корне репозитория. На push/PR проверяются снимки двух возвратов, получение в Sapling для маршрута MAYA, совпадение кошелька для Tidepool и обязательное отклонение прозрачного маршрута при политике `shielded`. CI не создаёт обменов и работает с сохранёнными данными.
+`--save` writes public responses to a new file. Supply the local wallet receipt separately when replaying the data. The [GitHub Actions workflow](.github/workflows/refund-policy.yml) expects this directory at the repository root. Runs on push and pull request check two recorded refunds, receipt in Sapling for the MAYA route, the matching Tidepool wallet entry, and rejection of the transparent route under `shielded`. CI uses recorded data and does not create swaps.
 
-**Область поддержки Tidepool.** Поддерживается нативный TAZ с депозитом и возвратом на исходной цепочке. Для неподдержанного типа адреса подписанная котировка не получит положительного заключения о защищённости. Для статуса SUCCESS возврат излишка не считается отменой. Если API не указывает однозначный нативный исходящий txid или независимый узел его ещё не подтвердил, проверка остаётся незавершённой. Источник статуса и наблюдатель узнают запрошенные публичные идентификаторы; условия в публичном ответе может прочитать обладатель депозитного адреса. Ключи, recovery phrase и viewing key не нужны. Режим `--refund-to` оценивает переданный адрес и выбранного провайдера без проверки подписи котировки.
+**Tidepool scope.** The adapter handles native TAZ with deposit and refund on the origin chain. Unsupported address types never receive an affirmative privacy verdict. Excess returned in a `SUCCESS` order is treated separately from cancellation. When the API lacks an unambiguous native outbound txid or the independent node has yet to confirm it, the check stays incomplete. The status source and observer see the public identifiers requested, and anyone with the deposit address can read the order terms in the public response. No private keys, recovery phrases, or viewing keys are required. The `--refund-to` mode evaluates the address and selected provider without verifying a quote signature.
 
-**Приёмка новой интеграции.** Помимо завершённого заказа на 500 000 затоши проверен [отдельный подписанный заказ](examples/new-unfunded-quote.json) на 475 000 затоши. В момент проверки провайдер сообщал PENDING_DEPOSIT. Инструмент определил несовместимость с требованием защищённого возврата до отправки средств. Новый полный денежный цикл по этому заказу не запускался.
+**New integration check.** In addition to the completed 500,000-zatoshi order, the test used a [separate signed order](examples/new-unfunded-quote.json) for 475,000 zatoshis. The provider reported `PENDING_DEPOSIT` when checked. RefundCheck identified the conflict with the shielded refund requirement before funds were sent. The test left that order unfunded.
 
-## Результаты спринта
+## Sprint results
 
 | | Tidepool | MAYAChain |
 |---|---|---|
-| Контур | Публичная сеть Zcash Testnet | Настоящий MAYANode и Bifrost в локальном mocknet, Zcash regtest |
-| Причина | Внесено 0,004 TAZ из 0,005 TAZ, истёк дедлайн | ZEC → MAYA.CACAO, условие по цене не выполнилось, событие refund с кодом 108 |
-| Депозит | 400 000 затоши | 40 390 000 затоши |
-| Получено кошельком | 400 000 затоши, прозрачный выход №0 | 40 305 000 затоши, одна расшифрованная Sapling-нота |
-| Блок Zcash | 4 720 905 | 1 350 |
-| Как увидит внешний наблюдатель | Открыто видны сумма и адрес возвратного выхода | Прозрачный выход — сдача казначейству. Публичный чистый приток в пул Sapling составляет 40 305 000 затоши. Ответ MAYA связывает сумму и адрес получателя с заказом. |
+| Environment | Public Zcash Testnet | Real MAYANode and Bifrost on a local mocknet with Zcash regtest |
+| Reason | 0.004 TAZ deposited out of 0.005 TAZ, deadline expired | ZEC → MAYA.CACAO, price condition unmet, refund event with code 108 |
+| Deposit | 400,000 zatoshis | 40,390,000 zatoshis |
+| Wallet receipt | 400,000 zatoshis in transparent output 0 | 40,305,000 zatoshis in one decrypted Sapling note |
+| Zcash block | 4,720,905 | 1,350 |
+| What an observer sees | The refund output address and amount are public | The transparent output is treasury change. The public net inflow to Sapling is 40,305,000 zatoshis. The MAYA response links the recipient address and amount to the order. |
 
-Три уровня наблюдения нужно оценивать отдельно. Приток в пул сам по себе не устанавливает стоимость отдельной зашифрованной ноты. В опыте MAYA величины совпали. Получение установлено по расшифрованной ноте для принадлежащего тестовому кошельку адреса, в той же транзакции, которую указал обменник.
+Provider data, chain observation, and wallet receipt give different evidence. The pool inflow alone cannot establish the value of an individual encrypted note. In the MAYA run the amounts matched. The decrypted note established receipt for an address belonging to the test wallet in the transaction reported by the provider.
 
-- [Данные прогона Tidepool и публичные ссылки](evidence/tidepool/README.md)
-- [Заказ MAYA](evidence/maya/order.json) · [событие отмены](evidence/maya/maya-refund-event.json) · [запланированный и подписанный возврат](evidence/maya/maya-status.json) · [сырые байты и включение в блок отдельного узла](evidence/maya/observer-refund.json) · [результат локальной расшифровки](evidence/maya/wallet-and-observer.json)
-- [Проверки и интерфейс наблюдателя для регтеста](probes/README.md)
+- [Tidepool run data and public links](evidence/tidepool/README.md)
+- [MAYA order](evidence/maya/order.json) · [cancellation event](evidence/maya/maya-refund-event.json) · [scheduled and signed refund](evidence/maya/maya-status.json) · [raw bytes and block inclusion from a separate node](evidence/maya/observer-refund.json) · [local decryption result](evidence/maya/wallet-and-observer.json)
+- [Regtest checks and observer interface](probes/README.md)
 
-## Версии и границы доверия
+## Versions and trust boundaries
 
-Для целевого `v1.135.2` штатная сборка симуляции остановилась на недоступном приватном модуле TSS. Публичный CI этой версии содержит отдельные записи успешных возвратов. Они не включены в зачёт собственной пары. [Блокер](evidence/maya-build.json) · [CI upstream](https://gitlab.com/mayachain/mayanode/-/jobs/17642836171).
+The standard simulation build for the target `v1.135.2` stopped at an unavailable private TSS module. Public CI for this version contains separate records of successful refunds, outside the two recorded runs described here. [Build blocker](evidence/maya-build.json) · [Upstream CI](https://gitlab.com/mayachain/mayanode/-/jobs/17642836171).
 
-Собственный защищённый прогон выполнен из **официального тега v1.129.0**, Git commit `6d8d6bf1012a87da0915b64867b970408970d040`, с доступной библиотекой подписи. Стенд сокращён до нужных узлов и пулов. Заказ сформировал штатный `NewZECRefundActor(BaseAsset, Sapling)`; расчёт, подписание и отправку выполнил сам обменник. Первоначальная попытка с назначением BTC оказалась пропущена из-за ограничения длины memo и не засчитана. Путь возврата в mainnet и собственный запуск v1.135.2 этим не доказаны. [Исходник актора использованного релиза](https://gitlab.com/mayachain/mayanode/-/blob/v1.129.0/test/simulation/actors/zec_refund.go).
+The shielded run used the **official v1.129.0 tag**, Git commit `6d8d6bf1012a87da0915b64867b970408970d040`, with the signing library available. The mocknet was limited to the required nodes and pools. The standard `NewZECRefundActor(BaseAsset, Sapling)` submitted the order. The provider calculated, signed, and sent the refund. An earlier BTC-destination attempt was skipped because of the memo length limit. The verified run covers the local mocknet on v1.129.0. [Actor source for the tested release](https://gitlab.com/mayachain/mayanode/-/blob/v1.129.0/test/simulation/actors/zec_refund.go).
 
-Общедоступный исторический [возврат MAYA в mainnet](evidence/maya-historical.json) проверялся только на чтение и не входит в два прогона. Никаких mainnet-средств для опыта не использовалось.
+The [historical public MAYA mainnet refund](evidence/maya-historical.json) was examined read-only and is outside the two recorded runs. The experiment used no mainnet funds.
 
-Запись котировки Tidepool проверяется по ключу провайдера; последующий статус был получен по HTTPS. Локальный файл квитанции фиксирует наблюдение при запуске, а не переносимое криптографическое доказательство владения. Офлайн-проверка сопоставляет сохранённые артефакты и не заменяет независимый повтор прогона. Приватные ключи, фразы и открывающие данные Sapling в пакет не включены.
+The Tidepool quote record is verified against the provider's key. Later status was obtained over HTTPS. The local receipt records what the wallet observed during the run. Offline verification matches recorded artifacts and leaves independent reproduction to a separate run. The package contains no private keys, seed phrases, or Sapling opening data.
