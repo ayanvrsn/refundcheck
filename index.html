@@ -95,9 +95,26 @@ dd { margin: 0; text-align: right; font-variant-numeric: tabular-nums; }
 #refund-desk h1,#refund-desk h2,#refund-desk h3{color:inherit;line-height:1.2;margin:.3rem 0 .55rem}
 #refund-desk h1{font-size:clamp(1.7rem,4vw,2.55rem)}.desk-top{font-size:.72rem;font-weight:760;letter-spacing:.1em;color:#3a6253}
 .desk-modes{display:flex;gap:.5rem;flex-wrap:wrap;margin:.95rem 0 .65rem}.desk-modes button{min-height:44px;border:1px solid #8aad9e;padding:.5rem .76rem;border-radius:.58rem;background:white;color:#20483b;cursor:pointer}
-.desk-modes button[aria-pressed=true]{background:#1b5141;color:#fff;border-color:#1b5141}
+.desk-modes button[aria-pressed=true],.desk-source button[aria-pressed=true]{background:#1b5141;color:#fff;border-color:#1b5141}
+.desk-source{display:flex;flex-wrap:wrap;gap:.38rem;padding:0 0 .75rem;margin-top:.8rem;border-bottom:1px solid #c8ded8}
+.desk-source button{min-height:40px}.desk-import{display:grid;gap:.68rem;margin-top:.9rem}
+.desk-import h2{font-size:1.14rem}.desk-import p{max-width:74ch}.desk-import-actions{display:flex;flex-wrap:wrap;align-items:center;gap:.56rem}
+.desk-import-actions button{min-height:40px}.desk-import input{max-width:100%;min-width:0}
+.desk-import label{font-size:.86rem;font-weight:650}.desk-import textarea{width:100%;resize:vertical;min-height:8rem;margin:.3rem 0 0;padding:.65rem .75rem;border:1px solid #8aad9e;border-radius:.54rem;background:#fff;color:#17352c;font: .83rem/1.55 ui-monospace,monospace}
+.desk-source-note{color:#405f52;font-size:.86rem;margin:0 0 .48rem}
+@media(min-width:850px){
+  #refund-desk[data-workspace=import]{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);column-gap:1rem;align-items:start}
+  #refund-desk[data-workspace=import]>:is(p,h1,.desk-source){grid-column:1/-1}
+  #refund-desk[data-workspace=import] .desk-result{margin-top:.9rem}
+  #refund-desk[data-workspace=import] #desk-out>p{padding:1rem .2rem}
+}
+@media(max-width:540px){
+  .topbar{flex-wrap:wrap;min-height:0;padding:.55rem 0;gap:.45rem}
+  .nav{max-width:100%;flex-wrap:wrap}
+}
+
 .desk-result{padding:clamp(.85rem,2vw,1.25rem);border-radius:.68rem;background:#fff;border:1px solid #d1e1d9;margin-top:.85rem}
-.desk-result h2[data-outcome]{padding-left:.67rem;border-left:4px solid #99621c}.desk-result h2[data-outcome=receipt_confirmed]{border-color:#337c60}.desk-result h2[data-outcome=receipt_mismatch]{border-color:#a64842}
+.desk-result h2[data-outcome]{padding-left:.67rem;border-left:4px solid #99621c}.desk-result h2[data-outcome=receipt_confirmed]{border-color:#337c60}.desk-result h2[data-outcome=receipt_mismatch]{border-color:#a64842}.desk-result h2[data-outcome=receipt_amounts_consistent]{border-color:#537884}
 .desk-action{font-weight:660;margin:.38rem 0 .88rem}.desk-proof{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,13rem),1fr));gap:.5rem;margin:0}
 .desk-proof div{padding:.6rem .72rem;border-radius:.5rem;background:#f0f5f3}.desk-proof dt{font-weight:700}.desk-proof dd{margin:.22rem 0 0;color:#375748}.desk-privacy{padding-top:.62rem;border-top:1px solid #d1e1d9}
 .desk-result details{margin:.6rem 0 0}.desk-result textarea{width:100%;box-sizing:border-box}
@@ -116,12 +133,37 @@ dd { margin: 0; text-align: right; font-variant-numeric: tabular-nums; }
     <p class="desk-top" id="desk-eyebrow">СОХРАНЁННЫЙ REGTEST · НЕ LIVE</p>
     <h1 id="desk-title">Refund Desk: где возврат?</h1>
     <p id="desk-intro">После отмены обмена проверьте, что уже подтверждено и что дальше делать поддержке.</p>
-    <div class="desk-modes" aria-label="Demo receipt scenarios">
-      <button type="button" data-desk="missing" aria-pressed="false">Нет квитанции</button>
-      <button type="button" data-desk="recorded" aria-pressed="false">Сумма совпала</button>
-      <button type="button" data-desk="mismatch" aria-pressed="false">Сумма не совпала</button>
+    <div class="desk-source" id="desk-sources" role="group" aria-label="Источник данных">
+      <button type="button" id="desk-recorded-view" aria-pressed="true">Запись MAYA regtest</button>
+      <button type="button" id="desk-import-view" aria-pressed="false">Свой случай (офлайн)</button>
     </div>
-    <label class="check"><input id="desk-private" type="checkbox"> <span id="desk-private-label">Проверять приватность у провайдера</span></label>
+    <div id="desk-recorded-controls">
+      <div class="desk-modes" id="desk-scenarios" role="group" aria-label="Сценарии с квитанцией">
+        <button type="button" data-desk="missing" aria-pressed="false">Нет квитанции</button>
+        <button type="button" data-desk="recorded" aria-pressed="false">Сумма совпала</button>
+        <button type="button" data-desk="mismatch" aria-pressed="false">Сумма не совпала</button>
+      </div>
+      <label class="check"><input id="desk-private" type="checkbox"> <span id="desk-private-label">Проверять приватность у провайдера</span></label>
+    </div>
+    <div class="desk-import" id="desk-import-controls" hidden>
+      <div>
+        <h2 id="desk-import-title">Разобрать случай локально</h2>
+        <p id="desk-import-hint">Укажите статус у провайдера и две суммы в затоши. Оставьте null, если сумма неизвестна. Не вставляйте ключи, адреса, TXID или сырые записи кошелька.</p>
+      </div>
+      <div class="desk-import-actions">
+        <button type="button" id="desk-synthetic">Проверить вымышленный случай</button>
+        <a id="desk-template" href="/examples/refund-desk-synthetic.json" download>Скачать пример JSON</a>
+      </div>
+      <label for="desk-file"><span id="desk-file-label">Открыть JSON-файл</span> <input id="desk-file" type="file" accept=".json,application/json"></label>
+      <label for="desk-input"><span id="desk-editor-label">Данные случая (можно отредактировать)</span>
+        <textarea id="desk-input" rows="6" maxlength="2048" spellcheck="false" autocomplete="off" autocapitalize="none" aria-describedby="desk-import-hint"></textarea>
+      </label>
+      <div class="desk-import-actions">
+        <button type="button" class="primary" id="desk-review">Разобрать случай</button>
+        <button type="button" id="desk-clear">Очистить</button>
+      </div>
+      <p class="help" id="desk-import-local">Данные остаются в этом приложении на вашем компьютере; приложение не сохраняет их и не обращается к сети за подтверждением.</p>
+    </div>
     <div id="desk-out" role="status" aria-live="polite"><p id="desk-start">Выберите сценарий. Приложение проверит сохранённые данные, не отправляя деньги.</p></div>
   </section>
   <section id="workbench">
@@ -874,7 +916,10 @@ control('maya-replay').addEventListener('click', recheckMaya);
 control('maya-private').addEventListener('change', recheckMaya);
 control('maya-adjust').addEventListener('change', recheckMaya);
 
-const desk = {mode:null, report:null, serial:0};
+const DESK_CASE_MAX_BYTES = 2048;
+const DESK_EMPTY = JSON.stringify({schema:'refundcheck.support-case.v1',providerStatus:'unknown',
+  expectedZat:null,walletReceivedZat:null}, null, 2);
+const desk = {mode:null, workspace:'recorded', report:null, serial:0, fileSerial:0, message:'start', error:''};
 
 function deskCopy() {
   const en = language === 'en';
@@ -892,7 +937,31 @@ function deskCopy() {
     amount_mismatch:'Amount does not match', privacy:'Privacy policy',
     disclosed:'Provider disclosed details in this replay.', unknown:'Provider confidentiality not established.',
     pass:'PASS', fail:'FAIL', na:'Not evaluated', json:'Redacted support handoff (JSON)',
-    copy:'Copy handoff', copied:'Copied. Nothing was sent.', manual:'Copy the selected text manually.'
+    copy:'Copy handoff', copied:'Copied. Nothing was sent.', manual:'Copy the selected text manually.',
+    sources:'Evidence source', scenarios:'Receipt scenarios', recordedView:'Recorded MAYA regtest',
+    importView:'Review your case offline', importEyebrow:'LOCAL TRIAGE · NO LIVE VERIFICATION',
+    importTitle:'Review a case locally',
+    importHint:'Enter the provider status and two amounts in whole zatoshi (1 ZEC = 100,000,000 zatoshi). Use null for unknown amounts. Never include keys, addresses, transaction IDs or raw wallet data.',
+    importLocal:'The app processes these fields on this computer and does not save them or contact outside services.',
+    synthetic:'Try a separate synthetic case', template:'Download example JSON', fileLabel:'Open a JSON file',
+    editorLabel:'Case data (editable)', review:'Triage case', clear:'Clear case',
+    importStart:'Open a JSON file or edit the template, then choose Triage case. No money is moved.',
+    loadingFile:'Opening the local file…', fileReady:'File opened in the editor. Choose Triage case to review it.',
+    importBusy:'Checking the case fields locally…', stale:'Case changed. Choose Triage case to update the result.',
+    tooLarge:'Case JSON must be between 1 and 2,048 bytes.', readError:'Could not open that UTF-8 JSON file.',
+    importUnavailable:'Could not triage this case.',
+    syntheticProvenance:'Synthetic example: a separate fictional Zcash swap with a short refund. No transaction or live verification.',
+    importProvenance:'Operator-supplied observations · Not verified by Refund Desk',
+    importedPrivacy:'Privacy and on-chain settlement not checked. Do not use this case to make a privacy promise.',
+    importMissing:['Wallet amount missing','Request the wallet amount for this refund and keep the case open. Do not request keys or raw wallet data.'],
+    importMismatch:['Entered amounts differ','Check the provider’s fee schedule and whether the wallet amount is for this refund. If the difference remains, ask the provider to reconcile it; keep the case open.'],
+    receipt_amounts_consistent:['Entered amounts match · Receipt not verified','Verify that the original wallet record belongs to this refund before closing the case.'],
+    provider_status_unverified:['Refund dispatch not established','Verify the provider’s refund status before deciding whether to request a wallet record. Keep the case open.'],
+    provider_amount_unverified:['Expected amount missing','Ask the provider what amount this refund was supposed to pay. Keep the case open.'],
+    reported_sent:'Marked sent by operator', pending:'Marked pending by operator', unknownStatus:'Unknown',
+    noChain:'No network evidence checked', amount_entered_unverified:'Amount entered · Not verified',
+    amount_consistent_unverified:'Entered amount matches · Not verified',
+    syntheticLabel:'Reported as sent (synthetic)'
   } : {
     eyebrow:'СОХРАНЁННЫЙ REGTEST · НЕ LIVE', title:'Refund Desk: где возврат?',
     intro:'После отмены обмена проверьте, что уже подтверждено и что дальше делать поддержке.',
@@ -907,36 +976,93 @@ function deskCopy() {
     amount_mismatch:'Сумма не совпадает', privacy:'Политика приватности',
     disclosed:'В этом прогоне провайдер раскрыл детали.', unknown:'Конфиденциальность у провайдера не подтверждена.',
     pass:'PASS', fail:'FAIL', na:'Не оценена', json:'Отчёт для поддержки без идентификаторов (JSON)',
-    copy:'Копировать отчёт', copied:'Скопировано. Ничего не отправлено.', manual:'Скопируйте выделенный текст вручную.'
+    copy:'Копировать отчёт', copied:'Скопировано. Ничего не отправлено.', manual:'Скопируйте выделенный текст вручную.',
+    sources:'Источник данных', scenarios:'Сценарии с квитанцией', recordedView:'Запись MAYA regtest',
+    importView:'Свой случай (офлайн)', importEyebrow:'ЛОКАЛЬНЫЙ РАЗБОР · БЕЗ ПРОВЕРКИ В СЕТИ',
+    importTitle:'Разобрать случай локально',
+    importHint:'Укажите статус у провайдера и две целые суммы в затоши (1 ZEC = 100 000 000 затоши). Для неизвестной суммы укажите null. Не вставляйте ключи, адреса, TXID или сырые записи кошелька.',
+    importLocal:'Приложение обрабатывает данные на этом компьютере, не сохраняет их и не обращается к внешним сервисам.',
+    synthetic:'Проверить отдельный вымышленный случай', template:'Скачать пример JSON', fileLabel:'Открыть JSON-файл',
+    editorLabel:'Данные случая (можно отредактировать)', review:'Разобрать случай', clear:'Очистить',
+    importStart:'Откройте JSON-файл или измените шаблон, затем нажмите «Разобрать случай». Деньги не переводятся.',
+    loadingFile:'Открываем локальный файл…', fileReady:'Файл открыт в редакторе. Нажмите «Разобрать случай».',
+    importBusy:'Проверяем введённые поля локально…', stale:'Данные изменились. Нажмите «Разобрать случай», чтобы обновить результат.',
+    tooLarge:'Размер JSON-файла должен быть от 1 до 2 048 байт.', readError:'Не удалось открыть JSON-файл в UTF-8.',
+    importUnavailable:'Не удалось разобрать этот случай.',
+    syntheticProvenance:'Вымышленный пример: отдельный обмен Zcash с неполным возвратом. Транзакции и проверки в сети не было.',
+    importProvenance:'Данные оператора · Refund Desk не подтверждает их достоверность',
+    importedPrivacy:'Приватность и платёж в сети не проверены. Этот результат не подтверждает приватный возврат.',
+    importMissing:['Нет суммы из кошелька','Запросите сумму из кошелька именно для этого возврата. Не запрашивайте ключи и сырые данные. Обращение пока не закрывайте.'],
+    importMismatch:['Введённые суммы различаются','Проверьте комиссии и убедитесь, что сумма из кошелька относится к этому возврату. Если расхождение осталось, передайте случай провайдеру. Не закрывайте обращение.'],
+    receipt_amounts_consistent:['Суммы совпадают · Получение не подтверждено','Перед закрытием обращения подтвердите, что исходная запись кошелька относится именно к этому возврату.'],
+    provider_status_unverified:['Отправка возврата не установлена','Уточните статус возврата у провайдера, прежде чем запрашивать квитанцию. Не закрывайте обращение.'],
+    provider_amount_unverified:['Не указана ожидаемая сумма','Уточните у провайдера, какая сумма должна была поступить. Не закрывайте обращение.'],
+    reported_sent:'Оператор отметил отправку', pending:'Оператор отметил ожидание', unknownStatus:'Неизвестно',
+    noChain:'Данные сети не проверялись', amount_entered_unverified:'Сумма введена · Не проверена',
+    amount_consistent_unverified:'Введённая сумма совпадает · Не проверена',
+    syntheticLabel:'Отмечен как отправленный (вымышленный случай)'
   };
+}
+
+function deskMessage(key, error = '') {
+  desk.message = key;
+  desk.error = error;
+  const place = control('desk-out');
+  const text = deskCopy();
+  place.replaceChildren();
+  add(place, 'p', text[key]);
+  if (error) add(place, 'p', error, 'help');
 }
 
 function syncDesk() {
   const copy = deskCopy();
-  for (const key of ['eyebrow','title','intro']) control('desk-' + key).textContent = copy[key];
-  control('desk-private-label').textContent = copy.private;
-  for (const button of document.querySelectorAll('[data-desk]')) button.textContent = copy[button.dataset.desk];
+  const importing = desk.workspace === 'import';
+  control('refund-desk').dataset.workspace = desk.workspace;
+  control('desk-eyebrow').textContent = importing ? copy.importEyebrow : copy.eyebrow;
+  for (const [id, key] of Object.entries({
+    'desk-title':'title','desk-intro':'intro','desk-private-label':'private',
+    'desk-recorded-view':'recordedView','desk-import-view':'importView',
+    'desk-import-title':'importTitle','desk-import-hint':'importHint','desk-import-local':'importLocal',
+    'desk-synthetic':'synthetic','desk-template':'template','desk-file-label':'fileLabel',
+    'desk-editor-label':'editorLabel','desk-review':'review','desk-clear':'clear'
+  })) control(id).textContent = copy[key];
+  control('desk-sources').setAttribute('aria-label', copy.sources);
+  control('desk-scenarios').setAttribute('aria-label', copy.scenarios);
+  control('desk-recorded-controls').hidden = importing;
+  control('desk-import-controls').hidden = !importing;
+  control('desk-recorded-view').setAttribute('aria-pressed', String(!importing));
+  control('desk-import-view').setAttribute('aria-pressed', String(importing));
+  for (const button of document.querySelectorAll('[data-desk]')) {
+    button.textContent = copy[button.dataset.desk];
+    button.setAttribute('aria-pressed', String(button.dataset.desk === desk.mode));
+  }
   if (desk.report) paintDesk(desk.report);
-  else if (control('desk-start')) control('desk-start').textContent = copy.start;
+  else deskMessage(desk.message, desk.error);
 }
 
 function paintDesk(report) {
   const text = deskCopy();
   const place = control('desk-out');
   place.replaceChildren();
-  const fields = text[report.outcome];
+  const unverified = report.source !== 'recorded-regtest';
+  const synthetic = report.source === 'synthetic-example';
+  const fields = unverified && report.outcome === 'receipt_unverified' ? text.importMissing :
+    unverified && report.outcome === 'receipt_mismatch' ? text.importMismatch : text[report.outcome];
   if (!Array.isArray(fields)) { add(place, 'p', text.unavailable); return; }
-  const card = add(place,'section',undefined,'desk-result');
+  const card = add(place, 'section', undefined, 'desk-result');
+  if (unverified) add(card, 'p', synthetic ? text.syntheticProvenance : text.importProvenance, 'desk-source-note');
   const heading = add(card,'h2',fields[0]); heading.dataset.outcome = report.outcome;
   add(card,'p',fields[1],'desk-action');
   const dl = add(card,'dl',undefined,'desk-proof');
-  for (const [label,value] of [[text.provider,text.reported],[text.chain,text.chainYes],
+  const provider = synthetic ? text.syntheticLabel :
+    !unverified ? text.reported : report.evidence.provider === 'unknown' ? text.unknownStatus : text[report.evidence.provider];
+  for (const [label,value] of [[text.provider,provider],[text.chain,unverified ? text.noChain : text.chainYes],
     [text.wallet,text[report.evidence.wallet]]]) {
     const row = add(dl,'div'); add(row,'dt',label); add(row,'dd',value);
   }
   const badge = report.privacyPolicyPassed === true ? text.pass :
     report.privacyPolicyPassed === false ? text.fail : text.na;
-  add(card,'p',text.privacy + ': ' + badge + '. ' +
+  add(card,'p',unverified ? text.importedPrivacy : text.privacy + ': ' + badge + '. ' +
     (report.providerConfidentiality === 'disclosed' ? text.disclosed : text.unknown),'desk-privacy');
   const details = add(card,'details'); add(details,'summary',text.json);
   const area = add(details,'textarea'); area.readOnly = true; area.rows = 9;
@@ -955,28 +1081,121 @@ function paintDesk(report) {
   };
 }
 
-async function runDesk(mode) {
+async function deskRun(busy, fallback, loadResult) {
   const serial = ++desk.serial;
-  desk.mode = mode;
+  desk.fileSerial++;
   desk.report = null;
-  for (const button of document.querySelectorAll('[data-desk]'))
-    button.setAttribute('aria-pressed',String(button.dataset.desk === mode));
-  const place = control('desk-out');
-  place.replaceChildren(); add(place,'p',deskCopy().busy);
+  deskMessage(busy);
   try {
-    const result = await fetchReport('/api/demo/refund-desk',
-      {receipt: mode, requireProviderPrivate: control('desk-private').checked});
+    const {report, draft} = await loadResult();
     if (serial !== desk.serial) return;
-    desk.report = result;
-    paintDesk(result);
-  } catch (_) {
-    if (serial !== desk.serial) return;
-    place.replaceChildren(); add(place,'p',deskCopy().unavailable);
+    if (draft !== undefined) control('desk-input').value = draft.trimEnd();
+    desk.report = report;
+    paintDesk(report);
+    if (desk.workspace === 'import') control('desk-out').scrollIntoView({block:'nearest'});
+  } catch (error) {
+    if (serial === desk.serial) {
+      // Only show explicitly designated, plain-text API feedback from the local case parser.
+      deskMessage(fallback, error.caseFeedback || '');
+    }
   }
 }
+
+async function runDesk(mode) {
+  desk.mode = mode;
+  for (const button of document.querySelectorAll('[data-desk]'))
+    button.setAttribute('aria-pressed',String(button.dataset.desk === mode));
+  await deskRun('busy','unavailable', async () => ({
+    report: await fetchReport('/api/demo/refund-desk',
+      {receipt: mode, requireProviderPrivate: control('desk-private').checked})
+  }));
+}
+
+function deskWorkspace(workspace) {
+  if (desk.workspace === workspace) return;
+  desk.workspace = workspace;
+  desk.serial++;
+  desk.fileSerial++;
+  desk.mode = null;
+  desk.report = null;
+  desk.error = '';
+  desk.message = workspace === 'import' ? 'importStart' : 'start';
+  syncDesk();
+}
+
+function clearDesk() {
+  desk.serial++;
+  desk.fileSerial++;
+  desk.report = null;
+  control('desk-file').value = '';
+  control('desk-input').value = DESK_EMPTY;
+  deskMessage('importStart');
+}
+
+async function openDeskFile() {
+  const field = control('desk-file');
+  const file = field.files[0];
+  field.value = ''; // allow choosing the same corrected file again
+  if (!file) return;
+  const fileSerial = ++desk.fileSerial;
+  desk.serial++;
+  desk.report = null;
+  control('desk-input').value = ''; // never triage an older draft after a failed file read
+  if (!file.size || file.size > DESK_CASE_MAX_BYTES) {
+    deskMessage('tooLarge');
+    return;
+  }
+  deskMessage('loadingFile');
+  try {
+    const draft = new TextDecoder('utf-8', {fatal: true}).decode(await file.arrayBuffer());
+    if (fileSerial !== desk.fileSerial) return;
+    control('desk-input').value = draft;
+    deskMessage('fileReady');
+  } catch (_) {
+    if (fileSerial === desk.fileSerial) deskMessage('readError');
+  }
+}
+
+control('desk-recorded-view').addEventListener('click', () => deskWorkspace('recorded'));
+control('desk-import-view').addEventListener('click', () => deskWorkspace('import'));
+control('desk-input').addEventListener('input', () => {
+  desk.serial++;
+  desk.fileSerial++;
+  desk.report = null;
+  deskMessage('stale');
+});
+control('desk-file').addEventListener('change', openDeskFile);
+control('desk-clear').addEventListener('click', clearDesk);
+control('desk-review').addEventListener('click', () => {
+  const raw = control('desk-input').value;
+  if (!raw.trim() || new TextEncoder().encode(raw).length > DESK_CASE_MAX_BYTES) {
+    desk.serial++;
+    desk.fileSerial++;
+    desk.report = null;
+    deskMessage('tooLarge');
+    return;
+  }
+  deskRun('importBusy','importUnavailable', async () => {
+    const response = await fetch('/api/refund-desk/import',
+      {method:'POST',headers:{'content-type':'application/json'},body:raw});
+    const report = await response.json();
+    if (!response.ok) throw Object.assign(new Error(), {caseFeedback: report.error});
+    return {report};
+  });
+});
+control('desk-synthetic').addEventListener('click', () => {
+  deskRun('importBusy','importUnavailable', async () => {
+    const [demo, fixture] = await Promise.all([
+      fetch('/api/demo/refund-desk-synthetic'), fetch('/examples/refund-desk-synthetic.json')
+    ]);
+    if (!demo.ok || !fixture.ok) throw new Error();
+    return {report:await demo.json(), draft:await fixture.text()};
+  });
+});
 for (const button of document.querySelectorAll('[data-desk]'))
   button.addEventListener('click',() => runDesk(button.dataset.desk));
 control('desk-private').addEventListener('change',() => { if (desk.mode) runDesk(desk.mode); });
+control('desk-input').value = DESK_EMPTY;
 syncDesk();
 
 function paintError(check) {
