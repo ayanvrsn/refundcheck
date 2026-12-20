@@ -11,7 +11,7 @@ RefundCheck gives wallet and swap developers three separate answers: did the wal
 
 ### What Refund Desk answers
 
-A support operator can distinguish a provider-reported return from a verified wallet receipt and choose the next action. The offline demo uses a single recorded MAYA regtest: no receipt, matching receipt, or a modified receipt amount. The privacy-policy result never substitutes for receipt status. The default shareable support handoff includes no addresses, transaction IDs or amounts.
+A support operator can distinguish a provider-reported return from a verified wallet receipt and choose the next action. **Recorded MAYA regtest** checks public and wallet evidence from a saved run. **Review your case offline** accepts a small JSON with the provider's reported status and both amounts, then recommends what to verify next. Matching inputs are not proof of receipt, and the import never evaluates privacy. The shareable handoff includes no addresses, transaction IDs or amounts.
 
 ### Judge quickstart
 
@@ -22,6 +22,8 @@ REFUNDCHECK_OFFLINE=1 python3 refund_check.py serve
 ```
 
 Open the local URL printed in the terminal. Use **Refund Desk** to compare **No wallet receipt**, **Matching receipt** and **Amount mismatch**. Then, in **Examples**, replay the recorded MAYA regtest refund. With the default policy it passes, because the output is shielded and the wallet recorded receipt. The side-by-side comparison shows the same evidence failing the stricter provider-confidentiality policy. The checkbox chooses which result is used for the JSON export. This is an offline replay of a recorded case, not a live payment, a claim about all mainnet refunds, or a guarantee of anonymity.
+
+Next, open **Review your case offline** → **Try a separate synthetic case**. The fictional Zcash swap reports 0.025 ZEC refunded, but the wallet observation says 0.0235 ZEC. The next action is to reconcile the amount and keep the case open. Change `walletReceivedZat` to `2500000` and choose **Triage case**: the amounts now match, but the recommendation is still to verify the original wallet record before closing. See the [input format and trust limits](docs/REFUND-DESK.md).
 
 CLI fallbacks from the same checkout:
 
@@ -39,7 +41,7 @@ The first replays a recorded Tidepool Testnet refund; the second is a separate, 
 
 ### Prior work and AI assistance
 
-The [pre-event public prototype](https://github.com/ayanvrsn/refundcheck/commit/f040e1807c36fbdfb9a7346f05ed22ea385ac650) already included the CLI, local web app, Tidepool quote checks and recorded examples. This build adds interactive replay checks and a developer-facing Python integration interface. RefundCheck uses Tidepool, MAYAChain and Zcash nodes as external sources. AI assistants contributed to implementation, tests, documentation and demo preparation.
+The [pre-event public prototype](https://github.com/ayanvrsn/refundcheck/commit/f040e1807c36fbdfb9a7346f05ed22ea385ac650) already included the CLI, local web app, Tidepool quote checks and recorded examples. This build adds interactive replay checks, a developer-facing Python integration interface, and Refund Desk with offline import and a separate synthetic support case. RefundCheck uses Tidepool, MAYAChain and Zcash nodes as external sources. AI assistants contributed to implementation, tests, documentation and demo preparation.
 
 [Competition rules](https://buildz.cash/#rules) · [README template](https://buildz.cash/guides/PROJECT-README-TEMPLATE.md)
 

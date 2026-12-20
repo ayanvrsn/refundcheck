@@ -136,6 +136,82 @@ class ServerTests(unittest.TestCase):
             self.assertEqual(code, 422)
             self.assertEqual(set(msg), {'error'})
 
+    def test_refund_desk_import_routes_cases_without_confirming_receipt_or_privacy(self):
+        base = {'schema': 'refundcheck.support-case.v1', 'providerStatus': 'reported_sent',
+                'expectedZat': 100000003, 'walletReceivedZat': 99301211}
+        rows = (
+            ({}, 'receipt_mismatch', 'reconcile_receipt_amount', 'amount_mismatch'),
+            ({'walletReceivedZat': None}, 'receipt_unverified', 'request_wallet_receipt', 'not_provided'),
+            ({'walletReceivedZat': 100000003}, 'receipt_amounts_consistent',
+             'verify_receipt_in_wallet', 'amount_consistent_unverified'),
+            ({'expectedZat': None}, 'provider_amount_unverified', 'request_provider_amount',
+             'amount_entered_unverified'),
+            ({'providerStatus': 'pending'}, 'provider_status_unverified', 'verify_provider_status',
+             'amount_entered_unverified'),
+            ({'providerStatus': 'unknown', 'expectedZat': None, 'walletReceivedZat': None},
+             'provider_status_unverified', 'verify_provider_status', 'not_provided'),
+        )
+        with patch('refund_check.run_check', side_effect=AssertionError('Unexpected live adapter')):
+            for changes, outcome, action, wallet in rows:
+                with self.subTest(changes=changes):
+                    inputs = {**base, **changes}
+                    status, report = self.post(inputs, '/api/refund-desk/import')
+                    self.assertEqual(status, 200, report)
+                    self.assertEqual(report, {
+                        'schema': 'refundcheck.support-handoff.v1',
+                        'source': 'operator-imported', 'outcome': outcome, 'nextAction': action,
+                        'evidence': {'provider': inputs['providerStatus'], 'chain': 'not_checked', 'wallet': wallet},
+                        'providerConfidentiality': 'not_established',
+                        'requireProviderPrivacy': None, 'privacyPolicyPassed': None,
+                    })
+
+    def test_refund_desk_import_rejects_unsupported_malformed_and_oversized_input(self):
+        base = {'schema': 'refundcheck.support-case.v1', 'providerStatus': 'reported_sent',
+                'expectedZat': 2500000, 'walletReceivedZat': 2350000}
+        variants = (
+            [],
+            {**base, 'schema': 'refundcheck.support-case.v2'},
+            {**base, 'providerStatus': 'paid'},
+            {**base, 'walletReceivedZat': '2350000'},
+            {**base, 'walletReceivedZat': False},
+            {**base, 'expectedZat': 0},
+            {**base, 'expectedZat': -1},
+            {**base, 'expectedZat': 1.25},
+            {**base, 'expectedZat': 2100000000000001},
+            {**base, 'expectedZat': float('inf')},
+            {**base, 'memo': 'DO NOT RETURN THIS VALUE'},
+            {key: value for key, value in base.items() if key != 'walletReceivedZat'},
+        )
+        malformed = (b'{', b'{\xff}', b'[]' + b' ' * 2048, b'',
+                     json.dumps(base).encode()[:-1] + b', "expectedZat": 99}')
+        path = '/api/refund-desk/import'
+        for body in (*[json.dumps(v).encode() for v in variants], *malformed):
+            with self.subTest(body_length=len(body)):
+                status, _, response = self.request('POST', path, body, {'Content-Type': 'application/json'})
+                self.assertEqual(status, 422, response)
+                self.assertEqual(set(json.loads(response)), {'error'})
+                self.assertNotIn(b'DO NOT RETURN THIS VALUE', response)
+
+    def test_refund_desk_synthetic_case_is_distinct_and_editable(self):
+        code, headers, raw = self.request('GET', '/examples/refund-desk-synthetic.json')
+        self.assertEqual(code, 200)
+        self.assertEqual(headers['Cache-Control'], 'no-store')
+        case = json.loads(raw)
+        self.assertEqual(case['expectedZat'] - case['walletReceivedZat'], 150000)
+        self.assertNotEqual(case['expectedZat'], json.loads((ROOT / 'evidence/maya/order.json').read_bytes())
+                            ['refundAmountZat'])
+        code, _, raw = self.request('GET', '/api/demo/refund-desk-synthetic')
+        self.assertEqual(code, 200)
+        synthetic = json.loads(raw)
+        self.assertEqual(synthetic['source'], 'synthetic-example')
+        self.assertEqual(synthetic['nextAction'], 'reconcile_receipt_amount')
+        code, imported = self.post(case, '/api/refund-desk/import')
+        self.assertEqual(code, 200)
+        self.assertEqual({**synthetic, 'source': 'operator-imported'}, imported)
+        code, edited = self.post({**case, 'walletReceivedZat': case['expectedZat']}, '/api/refund-desk/import')
+        self.assertEqual(code, 200)
+        self.assertEqual(edited['nextAction'], 'verify_receipt_in_wallet')
+
     def test_parameters(self):
         status, report = self.post({
             'stage': 'preflight',

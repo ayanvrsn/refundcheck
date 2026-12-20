@@ -2,6 +2,28 @@
 
 A local test for Zcash integrations. Before deposit, it checks a signed Tidepool quote and warns whether the refund will be transparent. After cancellation, it finds the outbound refund from the order's deposit address and checks it against an independent Zcash Testnet node and, when available, the receiving wallet's record. A separate view compares recorded Tidepool and MAYAChain runs.
 
+## Judge quickstart: Refund Desk
+
+Check out the commit linked in the submission. With Python 3.9+ and Node.js 18+ and no packages to install:
+
+```sh
+REFUNDCHECK_OFFLINE=1 python3 refund_check.py serve
+```
+
+Open the URL printed by the command. If the page opens in Russian, select **EN** in the header.
+
+1. **Recorded MAYA regtest:** compare no wallet receipt, a matching receipt, and a mismatched amount. In **Examples**, the matching recorded shielded receipt passes its basic check but not the stricter provider-confidentiality policy. This is a replay, not a live transaction.
+2. **Review your case offline → Try a separate synthetic case:** a fictional Zcash swap reports 0.025 ZEC refunded, but the wallet observation is 0.0235 ZEC. The Desk directs support to reconcile the amounts and keep the case open.
+3. Change the example's `walletReceivedZat` to `2500000` or `null` and select **Triage case**. Matching inputs prompt a check of the original wallet record; missing inputs prompt a request for the wallet amount. Neither outcome confirms receipt. Import your own [normalized JSON](docs/REFUND-DESK.md) in the same screen. A redacted handoff can be copied without exposing either amount.
+
+For an offline CLI fallback on a separate recorded Tidepool Testnet refund:
+
+```sh
+REFUNDCHECK_OFFLINE=1 python3 refund_check.py demo --preset refund-replay --json
+```
+
+Import has no chain lookup, checks no ownership/settlement/privacy, and does not contact a provider or execute a payment. See [contest scope and prior work](README.md#prior-work-and-ai-assistance).
+
 ## Install with Homebrew
 
 ```sh

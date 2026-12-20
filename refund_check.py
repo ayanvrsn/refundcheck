@@ -23,6 +23,11 @@ from probes.promise import TOOL_VERSION
 ROOT = Path(__file__).resolve().parent
 PROVIDERS = ROOT / "providers.json"
 PRESETS = ("transparent-quote", "multi-receiver-ua", "maya-sapling", "refund-replay")
+DESK_IMPORT_PATH = '/api/refund-desk/import'
+DESK_SYNTHETIC_PATH = '/examples/refund-desk-synthetic.json'
+DESK_SYNTHETIC_DEMO_PATH = '/api/demo/refund-desk-synthetic'
+DESK_CASE_LIMIT = 2048
+ZEC_SUPPLY_ZAT = 21_000_000 * 100_000_000
 
 
 def load(directory, name):
@@ -186,6 +191,72 @@ def refund_desk(evidence, payload):
         'privacyPolicyPassed': result['passed'] if result is not None else None,
     }
 
+
+class DeskCaseSyntaxError(ValueError):
+    """This path returns only fixed parser diagnostics, never case data."""
+
+
+def desk_case_object(pairs):
+    result = {}
+    for key, value in pairs:
+        if key in result:
+            raise DeskCaseSyntaxError('Case JSON must not contain duplicate fields.')
+        result[key] = value
+    return result
+
+
+def desk_case_constant(_value):
+    raise DeskCaseSyntaxError('Invalid numeric value in case JSON.')
+
+
+def read_desk_case(raw):
+    require(0 < len(raw) <= DESK_CASE_LIMIT, 'Case JSON must be between 1 and 2,048 bytes.')
+    try:
+        case = json.loads(raw.decode('utf-8'), object_pairs_hook=desk_case_object,
+                          parse_constant=desk_case_constant)
+    except DeskCaseSyntaxError:
+        raise
+    except (ValueError, RecursionError, OverflowError):
+        raise ValueError('Use one valid UTF-8 JSON object.') from None
+    require(isinstance(case, dict) and case.keys() == {'schema', 'providerStatus', 'expectedZat', 'walletReceivedZat'},
+            'Expected exactly schema, providerStatus, expectedZat, and walletReceivedZat.')
+    require(case['schema'] == 'refundcheck.support-case.v1', 'Unsupported case schema version.')
+    require(case['providerStatus'] in ('reported_sent', 'pending', 'unknown'),
+            'providerStatus must be reported_sent, pending, or unknown.')
+    for name in ('expectedZat', 'walletReceivedZat'):
+        amount = case[name]
+        require(amount is None or (type(amount) is int and 0 < amount <= ZEC_SUPPLY_ZAT),
+                f'{name} must be null or a positive integer in zatoshi (at most 2100000000000000).')
+    return case
+
+
+def review_desk_case(raw, *, synthetic=False):
+    """Triage operator observations only; do not verify a receipt or contact any source."""
+    case = read_desk_case(raw)
+    status, expected, observed = case['providerStatus'], case['expectedZat'], case['walletReceivedZat']
+    wallet = 'not_provided' if observed is None else 'amount_entered_unverified'
+    if status != 'reported_sent':
+        outcome, action = 'provider_status_unverified', 'verify_provider_status'
+    elif expected is None:
+        outcome, action = 'provider_amount_unverified', 'request_provider_amount'
+    elif observed is None:
+        outcome, action = 'receipt_unverified', 'request_wallet_receipt'
+    elif expected != observed:
+        wallet = 'amount_mismatch'
+        outcome, action = 'receipt_mismatch', 'reconcile_receipt_amount'
+    else:
+        wallet = 'amount_consistent_unverified'
+        outcome, action = 'receipt_amounts_consistent', 'verify_receipt_in_wallet'
+    return {
+        'schema': 'refundcheck.support-handoff.v1',
+        'source': 'synthetic-example' if synthetic else 'operator-imported',
+        'outcome': outcome,
+        'nextAction': action,
+        'evidence': {'provider': status, 'chain': 'not_checked', 'wallet': wallet},
+        'providerConfidentiality': 'not_established',
+        'requireProviderPrivacy': None,
+        'privacyPolicyPassed': None,
+    }
 
 def read_object(value):
     require(isinstance(value, dict), "Ожидается объект JSON.")
@@ -430,9 +501,15 @@ def build_server(evidence, port):
             if not self.local_request():
                 return self.send_json(403, {'error': 'Проверку можно вызвать только локально.'})
             try:
-                require(self.path in ('/api/check', '/api/demo', '/api/demo/maya', '/api/demo/refund-desk'), 'Путь не найден.')
+                require(self.path in ('/api/check', '/api/demo', '/api/demo/maya', '/api/demo/refund-desk',
+                                      DESK_IMPORT_PATH), 'Путь не найден.')
                 require(self.headers.get_content_type() == 'application/json', 'Требуется JSON.')
                 size = int(self.headers.get('Content-Length', 0))
+                if self.path == DESK_IMPORT_PATH:
+                    require(0 < size <= DESK_CASE_LIMIT, 'Case JSON must be between 1 and 2,048 bytes.')
+                    raw = self.rfile.read(size)
+                    require(len(raw) == size, 'Incomplete case JSON.')
+                    return self.send_json(200, review_desk_case(raw))
                 require(0 < size <= 400_000, 'Размер запроса превышает лимит или запрос пуст.')
                 payload = read_object(json.loads(self.rfile.read(size)))
                 if self.path == '/api/demo':
@@ -461,6 +538,14 @@ def build_server(evidence, port):
                 return self.send_content(200, 'text/html', html)
             if path == '/wallet-compatibility.html' and wallet_html is not None:
                 return self.send_content(200, 'text/html', wallet_html)
+            if path in (DESK_SYNTHETIC_PATH, DESK_SYNTHETIC_DEMO_PATH):
+                try:
+                    raw = (ROOT / 'examples/refund-desk-synthetic.json').read_bytes()
+                    if path == DESK_SYNTHETIC_DEMO_PATH:
+                        return self.send_json(200, review_desk_case(raw, synthetic=True))
+                    return self.send_content(200, 'application/json', raw)
+                except (OSError, ValueError):
+                    return self.send_json(422, {'error': 'Synthetic case unavailable.'})
             if path == '/api/comparison':
                 try:
                     content = comparison_content()

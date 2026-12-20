@@ -1,0 +1,6 @@
+{
+  "schema": "refundcheck.support-case.v1",
+  "providerStatus": "reported_sent",
+  "expectedZat": 2500000,
+  "walletReceivedZat": 2350000
+}
